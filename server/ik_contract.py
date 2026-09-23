@@ -401,6 +401,7 @@ def _allowed_result_names(stage: str, artifact_id: str) -> set[str]:
         return common | {
             f"{artifact_id}_main_diagnostics.csv",
             f"{artifact_id}_main_targets.csv",
+            f"{artifact_id}_main_position_targets.csv",
         }
     raise IKContractError(f"Invalid Remote result stage: {stage}")
 

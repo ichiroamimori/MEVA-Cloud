@@ -1,9 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Prepare Main initial motion, Pelvis targets, and Foot Sole IK tasks."""
+"""Prepare Main preprocessing context and solver-facing IK tasks."""
 from __future__ import annotations
 
-import json
-import csv
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,18 +21,13 @@ from server.retarget.ik_solver import (
     extract_output,
 )
 from server.retarget.mapping_tasks import (
-    MappingTaskSet,
     RelativeDirectionTask,
     axis_angle_deg,
     quat_angle_deg,
     quat_rotate_vec,
-    required_quaternion_columns,
 )
 from server.retarget.main_calibration import (
     CalibrationSettings,
-    _free_joint_qpos_addr,
-    _hinge_joints,
-    _qpos_from_primary_frame,
     analyze_main_calibration,
     preprocess_gcp,
 )
@@ -68,25 +61,21 @@ def _body_point_from_configuration(
         + transform.rotation().as_matrix()
         @ np.asarray(point.local_position, dtype=np.float64)
     )
-from server.retarget.foot_support import (
-    FootSupportSide,
-    load_foot_support_definition,
-    support_point_jacobian,
-    support_point_world_position,
+from server.retarget.foot_support import load_foot_support_definition
+from server.retarget.position_targets import (
+    BodyPointPositionTask,
+    load_position_target_table,
 )
 
 
 @dataclass
-class MainPreparation:
+class MainPreprocessing:
     model: Any
-    initial_configuration: Any
     rows: list[dict]
     calibration_summary: dict
     primary_motion: dict
-    initial_motion: dict
     pelvis_reference: BodyPointDefinition
     pelvis_targets_z: np.ndarray
-    pelvis_initial_shifts_z: np.ndarray
     sole_targets_xyz: dict[str, np.ndarray]
     contact_geometry: dict
     scale_common: float
@@ -95,17 +84,13 @@ class MainPreparation:
     scale_rmse_m: float
     scale_r2: float
     meva_foot_z_at_ground_m: float
-    sole_position_weights: dict[str, Any]
     mapping_offsets: dict[str, np.ndarray]
     mapping_offset_path: Path
-    solver_frame_specs: list[IKFrameSpec]
-    solver_settings: SolverSettings
-    diagnostic_keys: list[str]
 
 
 @dataclass
 class MainIKPreparation:
-    """Solver inputs whose only motion sources are Primary motion and Main target NPZ."""
+    """Solver inputs built from target NPZ + the existing Main UI config."""
     model: Any
     initial_configuration: Any
     pelvis_reference: BodyPointDefinition
@@ -114,146 +99,6 @@ class MainIKPreparation:
     diagnostic_keys: list[str]
 
 
-MAIN_INPUT_FIELDS = [
-    "frame",
-    "source_frame",
-    "time_s",
-    "Primary_Pelvis_x",
-    "Primary_Pelvis_y",
-    "Primary_Pelvis_z",
-    "MEVA_Left_Pelvis_to_Foot_vertical_angle_deg",
-    "MEVA_Right_Pelvis_to_Foot_vertical_angle_deg",
-    "Left_corrected_GCP",
-    "Right_corrected_GCP",
-    "Left_used_GCP",
-    "Right_used_GCP",
-    "Support_State",
-] + [
-    f"{title}_contact_GEOM_{geom_index}_{phase}_z"
-    for title in ("Left", "Right")
-    for phase in ("current", "target")
-    for geom_index in range(1, 5)
-]
-
-
-def write_main_input_csv(path: Path, preparation: MainPreparation) -> Path:
-    """Persist the exact Ground-preprocessed values consumed by Main IK."""
-    with path.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=MAIN_INPUT_FIELDS)
-        writer.writeheader()
-        for row in preparation.rows:
-            writer.writerow({field: row[field] for field in MAIN_INPUT_FIELDS})
-    return path
-
-
-def load_main_input_csv(path: Path, preparation: MainPreparation) -> list[SupportState]:
-    """Reload persisted Main input and apply its targets to the prepared IK."""
-    with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        saved_rows = list(csv.DictReader(stream))
-    if len(saved_rows) != len(preparation.rows):
-        raise ValueError("Main input CSV frame count does not match preparation")
-    states: list[SupportState] = []
-    for frame_index, (saved, row) in enumerate(zip(saved_rows, preparation.rows)):
-        if int(saved["source_frame"]) != int(row["source_frame"]):
-            raise ValueError("Main input CSV source frames do not match preparation")
-        state = SupportState(int(saved["Support_State"]))
-        states.append(state)
-        row["Support_State"] = int(state)
-        for field in (
-            "Left_corrected_GCP", "Right_corrected_GCP",
-            "Left_used_GCP", "Right_used_GCP",
-        ):
-            row[field] = float(saved[field])
-        for side, title in (("left", "Left"), ("right", "Right")):
-            for geom_index in range(4):
-                current_field = f"{title}_contact_GEOM_{geom_index + 1}_current_z"
-                target_field = f"{title}_contact_GEOM_{geom_index + 1}_target_z"
-                row[current_field] = float(saved[current_field])
-                row[target_field] = float(saved[target_field])
-                preparation.sole_targets_xyz[side][frame_index, geom_index, 2] = float(
-                    saved[target_field]
-                )
-    return states
-
-
-class FootSupportPointPositionTask(mink.Task):
-    """World-XYZ task for a manifest-defined point fixed to a Foot body."""
-
-    k = 3
-
-    def __init__(self, model, support: FootSupportSide, point_index: int,
-                 cost, gain=1.0, lm_damping=0.0):
-        cost = np.asarray(cost, dtype=float)
-        if cost.shape != (3,) or not np.all(np.isfinite(cost)) or np.any(cost < 0.0):
-            raise ValueError("Foot support task cost must be three non-negative values")
-        super().__init__(cost=cost, gain=gain, lm_damping=lm_damping)
-        self.model = model
-        self.support = support
-        self.point_index = int(point_index)
-        self.target_xyz: np.ndarray | None = None
-
-    def set_target(self, target_xyz) -> None:
-        target = np.asarray(target_xyz, dtype=float)
-        if target.shape != (3,) or not np.all(np.isfinite(target)):
-            raise ValueError("Foot support target must be a finite XYZ vector")
-        self.target_xyz = target.copy()
-
-    def compute_error(self, configuration) -> np.ndarray:
-        if self.target_xyz is None:
-            raise RuntimeError("Foot support target is not set")
-        return (
-            support_point_world_position(
-                configuration.data, self.support, self.point_index
-            )
-            - self.target_xyz
-        )
-
-    def compute_jacobian(self, configuration) -> np.ndarray:
-        return support_point_jacobian(
-            self.model, configuration.data, self.support, self.point_index
-        )
-
-
-class FootSupportPointZTask(mink.Task):
-    """One-axis world-Z task; X/Y are deliberately absent from the objective."""
-
-    k = 1
-
-    def __init__(self, model, support: FootSupportSide, point_index: int,
-                 cost: float, gain=1.0, lm_damping=0.0):
-        value = float(cost)
-        if not np.isfinite(value) or value < 0.0:
-            raise ValueError("Foot support Z task cost must be finite and non-negative")
-        super().__init__(cost=np.asarray([value]), gain=gain, lm_damping=lm_damping)
-        self.model = model
-        self.support = support
-        self.point_index = int(point_index)
-        self.target_z: float | None = None
-
-    def set_target(self, target_z: float) -> None:
-        value = float(target_z)
-        if not np.isfinite(value):
-            raise ValueError("Foot support Z target must be finite")
-        self.target_z = value
-
-    def compute_error(self, configuration) -> np.ndarray:
-        if self.target_z is None:
-            raise RuntimeError("Foot support Z target is not set")
-        return np.asarray([
-            float(support_point_world_position(
-                configuration.data, self.support, self.point_index
-            )[2]) - self.target_z
-        ])
-
-    def compute_jacobian(self, configuration) -> np.ndarray:
-        return support_point_jacobian(
-            self.model, configuration.data, self.support, self.point_index
-        )[2:3]
-
-
-# Import compatibility for existing callers/tests; new code uses Support Point names.
-GeomPositionTask = FootSupportPointPositionTask
-GeomZTask = FootSupportPointZTask
 
 
 def load_pickle(path: Path) -> dict:
@@ -262,20 +107,6 @@ def load_pickle(path: Path) -> dict:
         raise TypeError(f"Expected dict in {path}, got {type(obj).__name__}")
     return obj
 
-
-def height_attenuation(z_m: float, full_m: float, none_m: float) -> float:
-    if not (np.isfinite(full_m) and np.isfinite(none_m) and 0.0 <= full_m < none_m):
-        raise ValueError(
-            "ground_contact_height_correction requires "
-            "0 <= full_correction_height_m < no_correction_height_m"
-        )
-    z_m = float(z_m)
-    if z_m <= full_m:
-        return 1.0
-    if z_m >= none_m:
-        return 0.0
-    phase = np.pi * (z_m - full_m) / (none_m - full_m)
-    return float(0.5 * (1.0 + np.cos(phase)))
 
 
 def sole_contact_targets(
@@ -301,16 +132,6 @@ def sole_contact_targets(
         "z_target_min": float(target_xyz[min_index, 2]),
     }
 
-
-def _read_primary_post(path: Path, expected_frames: list[int]) -> list[dict[str, str]]:
-    if not path.exists():
-        raise FileNotFoundError(f"Primary post CSV not found: {path}")
-    with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.DictReader(stream))
-    source_frames = [int(row["source_frame"]) for row in rows]
-    if source_frames != expected_frames:
-        raise ValueError("Primary post CSV frames do not match Primary PKL frames")
-    return rows
 
 
 def _support_state_and_used_gcp(
@@ -352,19 +173,6 @@ def _support_state_and_used_gcp(
     return state, left_used, right_used
 
 
-def virtual_foot_contact_geometry(
-    primary_geom_xyz: np.ndarray,
-    primary_foot_z: float,
-    foot_z_base: float,
-) -> tuple[np.ndarray, float]:
-    primary_geom_xyz = np.asarray(primary_geom_xyz, dtype=np.float64)
-    if primary_geom_xyz.shape != (4, 3):
-        raise ValueError(f"Expected four Primary XYZ sole points, got {primary_geom_xyz.shape}")
-    foot_delta_z = float(foot_z_base) - float(primary_foot_z)
-    base_xyz = primary_geom_xyz.copy()
-    base_xyz[:, 2] += foot_delta_z
-    return base_xyz, foot_delta_z
-
 
 def _sole_weights(raw: dict) -> dict[str, list[np.ndarray]]:
     result: dict[str, list[np.ndarray]] = {}
@@ -383,7 +191,7 @@ def _sole_weights(raw: dict) -> dict[str, list[np.ndarray]]:
     return result
 
 
-def prepare_main(
+def prepare_main_preprocessing(
     *,
     config_path: Path,
     primary_pkl: Path,
@@ -392,14 +200,16 @@ def prepare_main(
     cfg: dict,
     calibration_settings: CalibrationSettings,
     robot_foot_ground_height_m: float,
-    full_correction_height_m: float,
-    no_correction_height_m: float,
     flying_min_percent: float,
     flying_max_percent: float,
-    sole_position_weights: dict,
     progress_callback: Callable[[int, int, int], None] | None = None,
-) -> MainPreparation:
-    """Prepare Main calibration, targets, initial qpos, and common-Solver specs."""
+) -> MainPreprocessing:
+    """Prepare Main calibration/context before solver-facing target generation.
+
+    This stage may inspect Primary motion, GCP inputs, scale fitting, and Robot
+    geometry.  It deliberately does not build Mink tasks or solver frame specs.
+    Those are built later from ``main_target.npz`` + the existing UI config.
+    """
     primary = load_pickle(primary_pkl)
     rows, summary, contact_geometry = analyze_main_calibration(
         primary_motion=primary,
@@ -497,7 +307,6 @@ def prepare_main(
     root_pos = np.asarray(primary["root_pos"], dtype=np.float64)
     if len(root_pos) != len(rows):
         raise ValueError("Calibration row count does not match Primary frame count")
-    initial_motion = deepcopy(primary)
     if has_primary_postprocess and not primary_metadata.get("canonical_motion_npz"):
         pelvis_targets = np.asarray(primary[post_targets_key], dtype=np.float64).copy()
         if primary_root_shift_applied:
@@ -595,213 +404,18 @@ def prepare_main(
     ):
         raise AssertionError("Flying max 0 must not leave FLYING in Main input")
 
-    initial_motion["root_pos"] = out_root_pos
-
     mapping_offsets, mapping_offset_path, _ = load_approved_offsets(config_path)
-    mapping_offset_asset = json.loads(
-        mapping_offset_path.read_text(encoding="utf-8")
-    )
-    offset_details = dict(mapping_offset_asset.get("details", {}))
-
     runtime_definition = _runtime_definition(cfg)
     model = runtime_definition.model
-    free_qadr = _free_joint_qpos_addr(model)
-    hinges = _hinge_joints(model)
     pelvis_reference = runtime_definition.pelvis_reference
-    pelvis_link = pelvis_reference.body_name
-    weights = _sole_weights(sole_position_weights)
-    lm_damping = float(cfg["solver"]["task_lm_damping"])
 
-    mapping_fields = list(contact_geometry.get("_meva_fields", []))
-    raw_mapping_rows = list(contact_geometry.get("_meva_rows", []))
-    if len(raw_mapping_rows) != len(rows):
-        raise ValueError("Selected MEVA Mapping rows do not match Main frame count")
-    required_mapping_fields = required_quaternion_columns(cfg)
-    missing = sorted(required_mapping_fields - set(mapping_fields))
-    if missing:
-        raise KeyError("Missing MEVA columns:\n  " + "\n  ".join(missing))
-    mapping_field_indices = {
-        field: mapping_fields.index(field) for field in required_mapping_fields
-    }
-    mapping_rows = [
-        {
-            field: raw_row[index]
-            for field, index in mapping_field_indices.items()
-        }
-        for raw_row in raw_mapping_rows
-    ]
-
-    position_cost_by_link = {
-        str(mapping["target_link"]): (
-            float(cfg["root"]["position_cost"])
-            if str(mapping["target_link"]) == pelvis_link else 0.0
-        )
-        for mapping in cfg.get("mappings", [])
-    }
-    pelvis_mapping_is_full = any(
-        str(mapping["target_link"]) == pelvis_link
-        and str(mapping.get("orientation_mode", "full")) == "full"
-        for mapping in cfg.get("mappings", [])
-    )
-    if (
-        np.any(np.asarray(pelvis_reference.local_position, dtype=float))
-        and not pelvis_mapping_is_full
-    ):
-        raise ValueError(
-            "A non-origin Pelvis Reference requires a Full orientation Mapping "
-            f"on its body ({pelvis_link})"
-        )
-    mapping_tasks = MappingTaskSet(
+    return MainPreprocessing(
         model=model,
-        cfg=cfg,
-        mapping_offsets=mapping_offsets,
-        offset_details=offset_details,
-        position_cost_by_link=position_cost_by_link,
-    )
-    pelvis_position_task = None
-    if pelvis_link not in mapping_tasks.tasks_by_link:
-        # The Main Pelvis position target exists independently of whether the
-        # user configures a Pelvis orientation Mapping.
-        pelvis_position_task = mink.FrameTask(
-            pelvis_link,
-            "body",
-            position_cost=float(cfg["root"]["position_cost"]),
-            orientation_cost=0.0,
-            gain=1.0,
-            lm_damping=lm_damping,
-        )
-
-    initial_qpos = np.empty((len(rows), model.nq), dtype=float)
-    pelvis_target_xyz = np.empty((len(rows), 3), dtype=float)
-    pelvis_reference_target_xyz = np.empty((len(rows), 3), dtype=float)
-    fk_configuration = mink.Configuration(model)
-    for i in range(len(rows)):
-        q_primary = _qpos_from_primary_frame(
-            model, primary, i, free_qadr, hinges
-        )
-        fk_configuration.update(q=q_primary)
-        pelvis_transform = fk_configuration.get_transform_frame_to_world(
-            pelvis_link, "body"
-        )
-        pelvis_reference_target = _body_point_from_configuration(
-            fk_configuration, pelvis_reference
-        )
-        pelvis_reference_target[2] = pelvis_targets[i]
-        pelvis_reference_target_xyz[i] = pelvis_reference_target
-        pelvis_target_xyz[i] = (
-            pelvis_reference_target
-            - pelvis_transform.rotation().as_matrix()
-            @ np.asarray(pelvis_reference.local_position, dtype=np.float64)
-        )
-        q_initial = q_primary.copy()
-        q_initial[free_qadr + 2] += shifts[i]
-        initial_qpos[i] = q_initial
-
-    support_definition = load_foot_support_definition(model, cfg)
-    sole_tasks: dict[str, list[FootSupportPointPositionTask]] = {
-        "left": [], "right": []
-    }
-    for side in ("left", "right"):
-        for point_index, weight in enumerate(weights[side]):
-            sole_tasks[side].append(FootSupportPointPositionTask(
-                model, support_definition.sides[side], point_index,
-                cost=weight, gain=1.0, lm_damping=lm_damping
-            ))
-
-    frame_specs: list[IKFrameSpec] = []
-    diagnostic_keys = [
-        str(mapping["target_link"]) for mapping in cfg.get("mappings", [])
-    ] + ["pelvis_position_m"] + [
-        f"{side}_sole_{geom_index + 1}_active_position_m"
-        for side in ("left", "right") for geom_index in range(4)
-    ]
-    for frame_index, row in enumerate(rows):
-        source_frame = int(row["source_frame"])
-
-        def prepare_frame(configuration, frame_index=frame_index, source_frame=source_frame):
-            prepared_mapping = mapping_tasks.prepare(
-                row=mapping_rows[frame_index],
-                configuration=configuration,
-                source_frame=source_frame,
-                position_targets_by_link={
-                    pelvis_link: pelvis_target_xyz[frame_index]
-                },
-            )
-            active_tasks = list(prepared_mapping.tasks)
-            if pelvis_position_task is not None:
-                pelvis_position_task.set_target(
-                    mink.SE3.from_rotation_and_translation(
-                        configuration.get_transform_frame_to_world(
-                            pelvis_link, "body"
-                        ).rotation(),
-                        pelvis_target_xyz[frame_index],
-                    )
-                )
-                active_tasks.append(pelvis_position_task)
-            for side in ("left", "right"):
-                for geom_index, task in enumerate(sole_tasks[side]):
-                    task.set_target(sole_targets[side][frame_index, geom_index])
-                    active_tasks.append(task)
-
-            diagnostics = list(prepared_mapping.diagnostics)
-            diagnostics.append(
-                IKDiagnosticTarget(
-                    key="pelvis_position_m",
-                    metadata={"source_frame": source_frame, "target": "pelvis_position"},
-                    measure=lambda current, frame_index=frame_index: float(np.max(np.abs(
-                        _body_point_from_configuration(current, pelvis_reference)
-                        - pelvis_reference_target_xyz[frame_index]
-                    ))),
-                )
-            )
-            for side in ("left", "right"):
-                for geom_index, task in enumerate(sole_tasks[side]):
-                    active_axes = weights[side][geom_index] > 0.0
-
-                    def measure(current, side=side, geom_index=geom_index,
-                                task=task, active_axes=active_axes):
-                        error = (
-                            support_point_world_position(
-                                current.data, task.support, task.point_index
-                            )
-                            - sole_targets[side][frame_index, geom_index]
-                        )
-                        return float(np.max(np.abs(error[active_axes]))) if np.any(active_axes) else 0.0
-
-                    diagnostics.append(IKDiagnosticTarget(
-                        key=f"{side}_sole_{geom_index + 1}_active_position_m",
-                        metadata={
-                            "source_frame": source_frame,
-                            "target": f"{side}_sole_{geom_index + 1}",
-                            "support_point": contact_geometry[side]["display_names"][geom_index],
-                        },
-                        measure=measure,
-                    ))
-            return PreparedIKFrame(tasks=active_tasks, diagnostics=diagnostics)
-
-        frame_specs.append(IKFrameSpec(
-            source_frame=source_frame,
-            prepare=prepare_frame,
-            initial_q=initial_qpos[frame_index],
-        ))
-
-    solver_settings = build_solver_settings(
-        model=model,
-        cfg=cfg,
-        output_frame_dt_s=1.0 / float(primary.get("fps", 30.0)),
-        iteration_diagnostics=False,
-    )
-
-    return MainPreparation(
-        model=model,
-        initial_configuration=mink.Configuration(model, q=initial_qpos[0]),
         rows=rows,
         calibration_summary=summary,
         primary_motion=primary,
-        initial_motion=initial_motion,
         pelvis_reference=pelvis_reference,
         pelvis_targets_z=pelvis_targets,
-        pelvis_initial_shifts_z=shifts,
         sole_targets_xyz=sole_targets,
         contact_geometry=contact_geometry,
         scale_common=scale_common,
@@ -810,57 +424,49 @@ def prepare_main(
         scale_rmse_m=scale_rmse,
         scale_r2=scale_r2,
         meva_foot_z_at_ground_m=meva_ground,
-        sole_position_weights=deepcopy(sole_position_weights),
         mapping_offsets={
             str(link): np.asarray(value, dtype=float).copy()
             for link, value in mapping_offsets.items()
         },
         mapping_offset_path=mapping_offset_path,
-        solver_frame_specs=frame_specs,
-        solver_settings=solver_settings,
-        diagnostic_keys=diagnostic_keys,
     )
 
 
 def prepare_main_ik_from_target(
     *,
-    primary_pkl: Path,
     main_target_npz: Path,
-    robot_xml: Path,
     cfg: dict,
-    sole_position_weights: dict,
 ) -> MainIKPreparation:
-    """Build Main solver frames from Primary motion + Main target only."""
-    primary = load_pickle(primary_pkl)
-    n = len(np.asarray(primary["root_pos"]))
-    primary_fps = float(primary.get("fps", 30.0))
-    target = load_main_target(
-        main_target_npz, expected_frames=n, expected_fps=primary_fps
-    )
+    """Build Main solver frames from the canonical target NPZ + Main UI config.
+
+    Main preprocessing is responsible for producing ``initial_qpos`` and all
+    per-frame targets.  The IK preparation stage no longer reopens Primary
+    motion or recomputes Foot target coordinates.
+    """
+    target = load_main_target(main_target_npz)
+    n = len(np.asarray(target["frame"]))
+    target_fps = float(np.asarray(target["target_fps"]).item())
     runtime_definition = _runtime_definition(cfg)
     model = runtime_definition.model
-    free_qadr = _free_joint_qpos_addr(model)
-    hinges = _hinge_joints(model)
     pelvis_reference = runtime_definition.pelvis_reference
     pelvis_link = pelvis_reference.body_name
-    if "pelvis_reference_body" in target:
-        saved_body = str(np.asarray(target["pelvis_reference_body"]).item())
-        saved_local = np.asarray(
-            target["pelvis_reference_local_position"], dtype=float
-        )
-        if saved_body != pelvis_link or not np.allclose(
-            saved_local, pelvis_reference.local_position, atol=1e-12
-        ):
-            raise ValueError(
-                "Main target Pelvis Reference does not match Robot manifest"
-            )
-    elif np.any(np.asarray(pelvis_reference.local_position, dtype=float)):
+    initial_qpos = np.asarray(target["initial_qpos"], dtype=np.float64)
+    if initial_qpos.shape != (n, model.nq):
         raise ValueError(
-            "Legacy Main target cannot represent a non-origin Pelvis Reference; "
-            "rebuild main_target.npz"
+            "Main target initial_qpos does not match the configured Robot model"
         )
+
+    saved_body = str(np.asarray(target["pelvis_reference_body"]).item())
+    saved_local = np.asarray(target["pelvis_reference_local_position"], dtype=float)
+    if saved_body != pelvis_link or not np.allclose(
+        saved_local, pelvis_reference.local_position, atol=1e-12
+    ):
+        raise ValueError("Main target Pelvis Reference does not match Robot manifest")
+
     lm_damping = float(cfg["solver"]["task_lm_damping"])
-    weights = _sole_weights(sole_position_weights)
+    main_cfg = dict(cfg.get("main", {}))
+    height_cfg = dict(main_cfg.get("ground_contact_height_correction", {}))
+    weights = _sole_weights(height_cfg.get("sole_position_weights", {}))
 
     mappings = list(cfg.get("mappings", []))
     link_names = [str(value) for value in target["link_names"]]
@@ -910,10 +516,6 @@ def prepare_main_ik_from_target(
         )
     pelvis_position_task = None
     if not pelvis_mapping_is_full:
-        # The Robot Pelvis Reference is fixed Variant metadata.  Main position
-        # control must therefore work even when the Config maps another MEVA
-        # segment (for example K1 Thoracic2) to the same Body, or does not map
-        # that Body at all.
         pelvis_position_task = mink.FrameTask(
             pelvis_link,
             "body",
@@ -924,6 +526,8 @@ def prepare_main_ik_from_target(
         )
 
     support_definition = load_foot_support_definition(model, cfg)
+    if support_definition is None:
+        raise ValueError("Main IK requires Robot Foot support metadata")
     spatial_cfg = dict(cfg.get("spatial_constraints", {}).get(
         "pelvis_foot_direction", {}
     ))
@@ -943,37 +547,50 @@ def prepare_main_ik_from_target(
                     ),
                 )
 
-    support_tasks: dict[str, list[FootSupportPointZTask]] = {
-        "left": [], "right": []
-    }
+    # Canonical world-XYZ targets are Robot-independent body/point records.
+    # The existing Main UI Config remains authoritative for XYZ weights.
+    position_table = load_position_target_table(target, expected_frames=n)
+    expected_keys: list[tuple[str, str]] = []
+    position_weights: list[np.ndarray] = []
+    position_labels: list[tuple[str, int]] = []
+    expected_local: list[np.ndarray] = []
     for side in ("left", "right"):
-        actual_names = support_definition.sides[side].display_names
-        saved_names = [str(value) for value in target[f"{side}_geom_names"]]
-        if actual_names != saved_names:
+        support_side = support_definition.sides[side]
+        for point_index, point_name in enumerate(support_side.names):
+            expected_keys.append((support_side.body_name, point_name))
+            expected_local.append(support_side.local_positions[point_index])
+            position_weights.append(weights[side][point_index])
+            position_labels.append((side, point_index))
+    actual_keys = [definition.key for definition in position_table.definitions]
+    if actual_keys != expected_keys:
+        raise ValueError(
+            "Main target position point order does not match Robot Foot manifest"
+        )
+    for definition, local in zip(position_table.definitions, expected_local):
+        if not np.allclose(definition.local_position, local, atol=1e-12):
             raise ValueError(
-                f"{side} Main target Support Point order does not match Robot manifest"
+                "Main target position local coordinates do not match Robot Foot manifest"
             )
-        for point_index, weight in enumerate(weights[side]):
-            support_tasks[side].append(FootSupportPointZTask(
-                model, support_definition.sides[side], point_index,
-                cost=float(weight[2]), gain=1.0,
-                lm_damping=lm_damping,
-            ))
 
-    initial_qpos = np.asarray([
-        _qpos_from_primary_frame(model, primary, i, free_qadr, hinges)
-        for i in range(n)
-    ])
-    source_frames = np.asarray(
-        primary.get("source_frame_indices", np.arange(n)), dtype=np.int64
-    )
+    position_tasks: list[BodyPointPositionTask] = []
+    for definition, weight in zip(position_table.definitions, position_weights):
+        position_tasks.append(BodyPointPositionTask(
+            model,
+            body_name=definition.body_name,
+            point_name=definition.point_name,
+            local_position=definition.local_position,
+            cost=weight,
+            gain=1.0,
+            lm_damping=lm_damping,
+        ))
+
+    source_frames = np.asarray(target["source_frame_nearest"], dtype=np.int64)
     frame_specs: list[IKFrameSpec] = []
     for frame_index in range(n):
         source_frame = int(source_frames[frame_index])
 
         def prepare_frame(configuration, frame_index=frame_index, source_frame=source_frame):
             tasks: list[mink.Task] = []
-            target_quats: dict[str, np.ndarray] = {}
             target_axes: dict[str, np.ndarray] = {}
             diagnostics: list[IKDiagnosticTarget] = []
             for link_index, mapping in enumerate(mappings):
@@ -982,7 +599,6 @@ def prepare_main_ik_from_target(
                 q_target = np.asarray(
                     target["link_target_quat"][frame_index, link_index], dtype=float
                 )
-                target_quats[link] = q_target
                 task = mapping_tasks[link]
                 if mode == "full":
                     translation = (
@@ -1035,9 +651,7 @@ def prepare_main_ik_from_target(
                         configuration.get_transform_frame_to_world(
                             pelvis_link, "body"
                         ).rotation(),
-                        np.asarray(
-                            target["pelvis_target_xyz"][frame_index], dtype=float
-                        ),
+                        np.asarray(target["pelvis_target_xyz"][frame_index], dtype=float),
                     )
                 )
                 tasks.append(pelvis_position_task)
@@ -1051,31 +665,47 @@ def prepare_main_ik_from_target(
                 metadata={"source_frame": source_frame, "target": "main_target_npz"},
                 measure=lambda current, frame_index=frame_index: float(np.max(np.abs(
                     _body_point_from_configuration(current, pelvis_reference)
-                    - target.get(
-                        "pelvis_reference_target_xyz",
-                        target["pelvis_target_xyz"],
-                    )[frame_index]
+                    - target["pelvis_reference_target_xyz"][frame_index]
                 ))),
             )] + diagnostics
-            for side in ("left", "right"):
-                for geom_index, task in enumerate(support_tasks[side]):
-                    task.set_target(float(target[f"{side}_geom_target_z"][frame_index, geom_index]))
+
+            for target_index, (task, weight, label) in enumerate(zip(
+                position_tasks, position_weights, position_labels
+            )):
+                active_axes = np.asarray(weight, dtype=float) > 0.0
+                if np.any(active_axes):
+                    task.set_target(position_table.xyz[frame_index, target_index])
                     tasks.append(task)
-                    diagnostics.append(IKDiagnosticTarget(
-                        key=f"{side}_sole_{geom_index + 1}_z_m",
-                        metadata={
-                            "source_frame": source_frame,
-                            "target": "main_target_npz_z_only",
-                            "support_point": str(target[f"{side}_geom_names"][geom_index]),
-                        },
-                        measure=lambda current, side=side, geom_index=geom_index, task=task,
-                            frame_index=frame_index: abs(float(
-                                support_point_world_position(
-                                    current.data, task.support, task.point_index
-                                )[2]
-                                - target[f"{side}_geom_target_z"][frame_index, geom_index]
-                            )),
-                    ))
+                side, point_index = label
+
+                def measure_position(
+                    current,
+                    task=task,
+                    active_axes=active_axes,
+                    frame_index=frame_index,
+                    target_index=target_index,
+                ):
+                    if not np.any(active_axes):
+                        return 0.0
+                    error = (
+                        task.world_position(current)
+                        - position_table.xyz[frame_index, target_index]
+                    )
+                    return float(np.max(np.abs(error[active_axes])))
+
+                diagnostics.append(IKDiagnosticTarget(
+                    key=f"{side}_sole_{point_index + 1}_active_position_m",
+                    metadata={
+                        "source_frame": source_frame,
+                        "target": "main_target_npz_xyz",
+                        "body": task.body_name,
+                        "point": task.point_name,
+                        "active_axes": [
+                            axis for axis, enabled in zip("xyz", active_axes) if enabled
+                        ],
+                    },
+                    measure=measure_position,
+                ))
             return PreparedIKFrame(tasks=tasks, diagnostics=diagnostics)
 
         frame_specs.append(IKFrameSpec(
@@ -1084,13 +714,13 @@ def prepare_main_ik_from_target(
             initial_q=initial_qpos[frame_index].copy(),
         ))
     diagnostic_keys = config_link_names + ["pelvis_position_m"] + [
-        f"{side}_sole_{index + 1}_z_m"
+        f"{side}_sole_{index + 1}_active_position_m"
         for side in ("left", "right") for index in range(4)
     ]
     settings = build_solver_settings(
         model=model,
         cfg=cfg,
-        output_frame_dt_s=1.0 / primary_fps,
+        output_frame_dt_s=1.0 / target_fps,
         iteration_diagnostics=False,
     )
     return MainIKPreparation(
@@ -1102,11 +732,10 @@ def prepare_main_ik_from_target(
         diagnostic_keys=diagnostic_keys,
     )
 
-
 def apply_main_ik_result(
-    preparation: MainPreparation, result: IKSequenceResult
+    preparation: MainPreprocessing, result: IKSequenceResult
 ) -> dict:
-    """Convert common-Solver qpos to the in-memory motion representation."""
+    """Convert Common IK qpos to the in-memory motion representation."""
     primary = preparation.primary_motion
     output = deepcopy(primary)
     order = str(primary.get("metadata", {}).get("root_rot_order", "xyzw"))

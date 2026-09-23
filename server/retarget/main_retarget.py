@@ -19,10 +19,14 @@ from server.retarget.ik_solver import IKSequenceFailure, hinge_info, solve_ik_se
 from server.retarget.main_prepare import (
     _support_state_and_used_gcp,
     apply_main_ik_result,
-    prepare_main,
+    prepare_main_preprocessing,
     prepare_main_ik_from_target,
 )
 from server.retarget.main_target import build_main_target, load_main_target
+from server.retarget.position_targets import (
+    load_position_target_table,
+    write_position_target_csv,
+)
 from server.retarget.main_viewer import write_main_viewer
 from server.retarget.motion_io import canonical_motion, save_gmr_pickle, save_motion_npz
 from server.retarget.main_postprocess import (
@@ -289,7 +293,7 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
         if done % 25 == 0 or done == total:
             print(f"[{done}/{total}] frame {source_frame}", flush=True)
 
-    preparation = prepare_main(
+    preparation = prepare_main_preprocessing(
         config_path=config_path,
         primary_pkl=primary_pkl,
         primary_target_npz=primary_target_npz,
@@ -304,11 +308,8 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
             gcp_power_number=gcp_power_number,
         ),
         robot_foot_ground_height_m=robot_foot_ground_height,
-        full_correction_height_m=full_correction_height,
-        no_correction_height_m=no_correction_height,
         flying_min_percent=flying_min_percent,
         flying_max_percent=flying_max_percent,
-        sole_position_weights=height_cfg.get("sole_position_weights", {}),
         progress_callback=progress,
     )
     main_target_path = output_dir / f"{main_id}_main_target.npz"
@@ -358,8 +359,8 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
             )[frame_index, 2]
         )
         for side, title in (("left", "Left"), ("right", "Right")):
-            preparation.sole_targets_xyz[side][frame_index, :, 2] = (
-                main_target[f"{side}_geom_target_z"][frame_index]
+            preparation.sole_targets_xyz[side][frame_index] = (
+                target_build.target_xyz[side][frame_index]
             )
             for geom_index in range(4):
                 row[f"{title}_contact_GEOM_{geom_index + 1}_current_z"] = float(
@@ -368,17 +369,19 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
                 row[f"{title}_contact_GEOM_{geom_index + 1}_target_z"] = float(
                     main_target[f"{side}_geom_target_z"][frame_index, geom_index]
                 )
+    debug_artifacts = bool(cfg.get("output", {}).get("save_debug_artifacts", False))
+    position_targets_csv_path = output_dir / f"{main_id}_main_position_targets.csv"
+    if debug_artifacts:
+        write_position_target_csv(
+            position_targets_csv_path,
+            frame=np.asarray(main_target["frame"]),
+            table=load_position_target_table(main_target),
+        )
+
     ik_preparation = prepare_main_ik_from_target(
-        primary_pkl=primary_pkl,
         main_target_npz=main_target_path,
-        robot_xml=robot_xml,
         cfg=cfg,
-        sole_position_weights=height_cfg.get("sole_position_weights", {}),
     )
-    preparation.initial_configuration = ik_preparation.initial_configuration
-    preparation.solver_frame_specs = ik_preparation.solver_frame_specs
-    preparation.solver_settings = ik_preparation.solver_settings
-    preparation.diagnostic_keys = ik_preparation.diagnostic_keys
     rows = preparation.rows
     summary = preparation.calibration_summary
     contact_geometry = preparation.contact_geometry
@@ -392,25 +395,25 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
     print("Main IK: common Mink solver", flush=True)
     try:
         ik_result = solve_ik_sequence(
-            model=preparation.model,
-            initial_configuration=preparation.initial_configuration,
-            frame_specs=preparation.solver_frame_specs,
-            solver_settings=preparation.solver_settings,
-            diagnostic_keys=preparation.diagnostic_keys,
+            model=ik_preparation.model,
+            initial_configuration=ik_preparation.initial_configuration,
+            frame_specs=ik_preparation.solver_frame_specs,
+            solver_settings=ik_preparation.solver_settings,
+            diagnostic_keys=ik_preparation.diagnostic_keys,
         )
     except IKSequenceFailure as failure:
         # Stop at the fatal frame.  The partial Viewer contains the successful
         # prefix plus one masked failure pose; no FK/collision work is performed
         # for the uncomputed suffix.
-        total = len(preparation.solver_frame_specs)
+        total = len(ik_preparation.solver_frame_specs)
         completed = len(failure.result.qpos)
         partial_count = min(total, completed + 1)
         fallback_qpos = list(failure.result.qpos)
-        failed_spec = preparation.solver_frame_specs[failure.output_index]
+        failed_spec = ik_preparation.solver_frame_specs[failure.output_index]
         fallback_qpos.append(
             np.asarray(failed_spec.initial_q, dtype=float)
             if failed_spec.initial_q is not None
-            else preparation.initial_configuration.q.copy()
+            else ik_preparation.initial_configuration.q.copy()
         )
         fallback_qpos = fallback_qpos[:partial_count]
         frame_status = np.zeros(partial_count, dtype=np.uint8)
@@ -477,6 +480,7 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
             "left_gcp_smoothed", "right_gcp_smoothed",
             "left_min_geom_index", "right_min_geom_index",
             "left_geom_target_z", "right_geom_target_z",
+            "initial_qpos", "position_target_xyz",
         }
         partial_target = {
             key: (
@@ -641,7 +645,7 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
     metadata = dict(out.get("metadata", {}))
     metadata.update({
         "main_retarget": True,
-        "main_stage_version": "main-target-npz-v1",
+        "main_stage_version": "main-target-npz-v2",
         "main_source_primary": primary_pkl.name,
         "main_source_primary_target": primary_target_npz.name,
         "main_target_npz": main_target_path.name,
@@ -670,12 +674,20 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
             "right": list(contact_geometry["right"]["display_names"]),
         },
         "position_weights": deepcopy(height_cfg.get("sole_position_weights", {})),
-        "active_axes": ["z"],
+        "active_axes": sorted({
+            axis
+            for side_weights in height_cfg.get("sole_position_weights", {}).values()
+            for item in side_weights
+            for axis in ("x", "y", "z")
+            if float(item.get(axis, 0.0)) > 0.0
+        }),
         "base_z_source": "final postprocessed Primary FK",
         "primary_pose_usage": "full initial pose and Pelvis target",
         "uses_pelvis_initial_shift": False,
-        "left_target_z": main_target["left_geom_target_z"],
-        "right_target_z": main_target["right_geom_target_z"],
+        "position_target_body": main_target["position_target_body"],
+        "position_target_point": main_target["position_target_point"],
+        "position_target_xyz": main_target["position_target_xyz"],
+        "debug_csv": position_targets_csv_path.name if debug_artifacts else None,
         "target_file": main_target_path.name,
         "applied_to_ik": True,
     }
@@ -707,14 +719,14 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
             "p95_error_deg": float(np.percentile(values, 95)) if len(values) else 0.0,
             "max_error_deg": float(np.max(values)) if len(values) else 0.0,
         }
-    settings = preparation.solver_settings
+    settings = ik_preparation.solver_settings
     joint_default = dict(settings.joint_limit_avoidance.get("default", {}))
     metadata["main_ik"] = {
         "solver": settings.solver_name,
         "max_iterations_per_frame": settings.max_iterations,
         "converged_frames": int(converged_count),
         "frame_count": int(len(ik_result.diagnostics)),
-        "initial_pose": "same-frame qpos assembled directly from Primary motion NPZ",
+        "initial_pose": "main_target.npz initial_qpos generated by Main preprocessing",
         "pelvis_task": {
             "reference_body": ik_preparation.pelvis_reference.body_name,
             "reference_local_position": list(
@@ -725,7 +737,7 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
             "orientation": "main_target.npz pelvis_target_quat",
         },
         "mapping_orientation_tasks": mapping_residual_summary,
-        "sole_tasks": "four world-Z-only GEOM tasks per foot from main_target.npz",
+        "sole_tasks": "four world-XYZ body-point tasks per foot from main_target.npz; axes weighted by Main UI config",
         "foot_origin_task": False,
         "foot_origin_position_task": False,
         "foot_orientation_task": "Primary FK orientation from main_target.npz",
@@ -789,7 +801,6 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
         link: [float(x) for x in value]
         for link, value in preparation.mapping_offsets.items()
     }
-    debug_artifacts = bool(cfg.get("output", {}).get("save_debug_artifacts", False))
     diagnostics_path = output_dir / f"{main_id}_main_diagnostics.csv"
     source_frame_indices = np.asarray(out.get("source_frame_indices"), dtype=np.int64)
     fps = float(out.get("fps", out.get("metadata", {}).get("fps", 1.0 / settings.output_frame_dt_s)))
@@ -862,6 +873,7 @@ def run_main(config_path: Path) -> tuple[Path, Path]:
     print(f"Main config: {canonical_config_path}")
     if debug_artifacts:
         print(f"Main debug CSV: {csv_path}")
+        print(f"Main position target debug CSV: {position_targets_csv_path}")
         print(f"Main diagnostics debug CSV: {diagnostics_path}")
     print(f"Main target NPZ: {main_target_path}")
     print(f"Main motion NPZ: {npz_path}")

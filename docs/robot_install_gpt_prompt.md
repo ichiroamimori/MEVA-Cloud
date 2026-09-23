@@ -10,6 +10,7 @@
 - Robot Modelの事実、MEVA Cloudの解釈、User Configを混同しない。
 - G1/K1の既存schema、ローダー、IK、Viewerとの互換性を先に確認する。
 - 既存fieldを勝手にrename・意味変更しない。schema変更時は理由、互換性、G1/K1への影響を先に説明する。
+- IK Target形式、Position Target、Primary/Main IKの境界を変更する前に `docs/ik-target-interface.md` を読み、そこに定義した契約を維持する。契約変更が必要なら、コード変更より先に仕様変更案と互換性影響を提示する。
 - メーカー公式ファイルを変更、移動、削除、再取得しない。
 - Git、既存Capsule、Config、Retargeting結果を変更・削除しない。
 

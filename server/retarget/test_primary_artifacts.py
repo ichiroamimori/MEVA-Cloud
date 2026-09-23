@@ -367,7 +367,7 @@ class MotionArtifactTests(unittest.TestCase):
             with np.load(main_target_path, allow_pickle=False) as archive:
                 self.assertTrue({
                     "schema_version", "target_fps", "frame", "time_s",
-                    "source_frame_float", "source_frame_nearest",
+                    "source_frame_float", "source_frame_nearest", "initial_qpos",
                     "pelvis_target_xyz", "pelvis_target_quat", "quaternion_order",
                     "link_names", "link_orientation_mode", "link_axis_local",
                     "link_target_quat", "left_pelvis_to_foot_direction",
@@ -375,6 +375,8 @@ class MotionArtifactTests(unittest.TestCase):
                     "right_gcp_corrected", "left_min_geom_index",
                     "right_min_geom_index", "left_geom_target_z",
                     "right_geom_target_z", "left_geom_names", "right_geom_names",
+                    "position_target_body", "position_target_point",
+                    "position_target_local_position", "position_target_xyz",
                 }.issubset(archive.files))
             main_npz = main_dir / f"{main_id}_main.npz"
             self.assertTrue(main_npz.exists())
@@ -440,8 +442,10 @@ class MotionArtifactTests(unittest.TestCase):
                 "foot_geom_target_z_m", "foot_geom_result_z_m",
                 "foot_geom_residual_z_m", "gcp_left_corrected",
                 "gcp_right_corrected", "pelvis_to_foot_residual_angle_rad",
-                "foot_support_point_pos", "foot_support_target_z_m",
-                "foot_support_result_z_m", "foot_support_residual_z_m",
+                "foot_support_point_pos", "foot_support_target_xyz_m",
+                "foot_support_result_xyz_m", "foot_support_residual_xyz_m",
+                "foot_support_target_z_m", "foot_support_result_z_m",
+                "foot_support_residual_z_m",
                 "gcp_left_raw", "gcp_right_raw", "gcp_left_smoothed",
                 "gcp_right_smoothed", "gcp_left_used", "gcp_right_used",
                 "support_state", "foot_support_min_point_index",
@@ -470,6 +474,12 @@ class MotionArtifactTests(unittest.TestCase):
                 main_viewer_array("foot_support_residual_z_m"),
                 main_viewer_array("foot_support_target_z_m")
                 - main_viewer_array("foot_support_result_z_m"),
+                rtol=1e-6, atol=1e-7,
+            )
+            np.testing.assert_allclose(
+                main_viewer_array("foot_support_residual_xyz_m"),
+                main_viewer_array("foot_support_target_xyz_m")
+                - main_viewer_array("foot_support_result_xyz_m"),
                 rtol=1e-6, atol=1e-7,
             )
             main_orientation_xyz = main_viewer_array("orientation_residual_rotvec_rad")

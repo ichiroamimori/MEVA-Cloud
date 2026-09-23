@@ -22,9 +22,14 @@ try:
 except ModuleNotFoundError:  # Direct execution from server/retarget.
     from robot_runtime_definition import BodyPointDefinition
 from server.retarget.mapping_tasks import quat_rotate_vec
+from server.retarget.position_targets import (
+    PositionTargetDefinition,
+    load_position_target_table,
+    position_target_arrays,
+)
 
 
-SCHEMA_VERSION = "1.2"
+SCHEMA_VERSION = "2.0"
 
 
 @dataclass(frozen=True)
@@ -33,6 +38,7 @@ class MainTargetBuildResult:
     base_z: dict[str, np.ndarray]
     selected_raw_gcp: dict[str, np.ndarray]
     smoothed_gcp: dict[str, np.ndarray]
+    target_xyz: dict[str, np.ndarray]
 
 
 def _saved_common_scale(primary: dict, fallback: float) -> float:
@@ -124,6 +130,7 @@ def build_main_target(
             raise ValueError(f"Unsupported Main orientation mode: {mode}")
     link_target_quat = np.empty((n, len(link_names), 4), dtype=np.float64)
     pelvis_quat = np.empty((n, 4), dtype=np.float64)
+    initial_qpos = np.empty((n, model.nq), dtype=np.float64)
     pelvis_to_foot_direction = {
         side: np.empty((n, 3), dtype=np.float64) for side in ("left", "right")
     }
@@ -151,7 +158,9 @@ def build_main_target(
     if any(body_id < 0 for body_id in foot_ids.values()):
         raise KeyError("Mapped Foot body is missing from the Robot model")
     for i in range(n):
-        data.qpos[:] = _qpos_from_primary_frame(model, primary, i, free_qadr, hinges)
+        q_primary = _qpos_from_primary_frame(model, primary, i, free_qadr, hinges)
+        initial_qpos[i] = q_primary
+        data.qpos[:] = q_primary
         mujoco.mj_forward(model, data)
         pelvis_quat[i] = data.xquat[pelvis_id]
         link_target_quat[i] = data.xquat[link_ids]
@@ -196,6 +205,7 @@ def build_main_target(
     smoothed: dict[str, np.ndarray] = {}
     corrected: dict[str, np.ndarray] = {}
     geom_target_z: dict[str, np.ndarray] = {}
+    geom_target_xyz: dict[str, np.ndarray] = {}
     for side in ("left", "right"):
         meva_foot_z = np.asarray(source[f"{side}_foot_z_m"], dtype=np.float64)
         robot_foot_base_z = (
@@ -219,6 +229,35 @@ def build_main_target(
         )
         corrected[side] = np.clip(corrected[side], 0.0, 1.0)
         geom_target_z[side] = _target_z(base_z[side], corrected[side])
+        geom_target_xyz[side] = np.asarray(
+            contact_geometry[side]["xyz"], dtype=np.float64
+        ).copy()
+        if geom_target_xyz[side].shape != (n, 4, 3):
+            raise ValueError(f"Invalid {side} Foot support XYZ shape")
+        geom_target_xyz[side][:, :, 2] = geom_target_z[side]
+
+    position_definitions: list[PositionTargetDefinition] = []
+    position_xyz_parts: list[np.ndarray] = []
+    for side in ("left", "right"):
+        body_name = str(contact_geometry[side]["body_name"])
+        point_names = list(contact_geometry[side]["labels"])
+        local_positions = np.asarray(
+            contact_geometry[side]["local_positions"], dtype=np.float64
+        )
+        if len(point_names) != 4 or local_positions.shape != (4, 3):
+            raise ValueError(f"Invalid {side} Foot support point metadata")
+        position_definitions.extend(
+            PositionTargetDefinition(
+                body_name=body_name,
+                point_name=str(point_name),
+                local_position=local_positions[index].copy(),
+            )
+            for index, point_name in enumerate(point_names)
+        )
+        position_xyz_parts.append(geom_target_xyz[side])
+    position_arrays = position_target_arrays(
+        position_definitions, np.concatenate(position_xyz_parts, axis=1)
+    )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
@@ -233,6 +272,7 @@ def build_main_target(
         source_frame_nearest=np.asarray(
             primary.get("source_frame_indices", np.arange(n)), dtype=np.int64
         ),
+        initial_qpos=initial_qpos,
         pelvis_target_xyz=pelvis_xyz,
         pelvis_reference_target_xyz=pelvis_reference_xyz,
         pelvis_reference_body=np.asarray(pelvis_reference.body_name),
@@ -273,9 +313,12 @@ def build_main_target(
         ),
         left_support_body=np.asarray(contact_geometry["left"]["body_name"]),
         right_support_body=np.asarray(contact_geometry["right"]["body_name"]),
+        **position_arrays,
     )
     load_main_target(output_path, expected_frames=n, expected_fps=primary_fps)
-    return MainTargetBuildResult(output_path, base_z, selected_raw, smoothed)
+    return MainTargetBuildResult(
+        output_path, base_z, selected_raw, smoothed, geom_target_xyz
+    )
 
 
 def load_main_target(
@@ -284,6 +327,13 @@ def load_main_target(
     with np.load(path, allow_pickle=False) as archive:
         target = {key: archive[key].copy() for key in archive.files}
     n = len(target["frame"])
+    if "initial_qpos" not in target or target["initial_qpos"].ndim != 2:
+        raise ValueError("Invalid main target field initial_qpos")
+    if target["initial_qpos"].shape[0] != n or not np.all(np.isfinite(target["initial_qpos"])):
+        raise ValueError("Main initial_qpos must be finite and match the target frame count")
+    position_table = load_position_target_table(target, expected_frames=n)
+    if position_table.target_count == 0:
+        raise ValueError("Main target must contain at least one position target")
     expected_shapes = {
         "time_s": (n,), "source_frame_float": (n,),
         "source_frame_nearest": (n,), "pelvis_target_xyz": (n, 3),
@@ -372,4 +422,17 @@ def load_main_target(
             raise ValueError(f"{side} minimum GEOM index is outside [0, 3]")
         if not np.all(np.isfinite(geom_z)):
             raise ValueError(f"{side} GEOM target Z contains NaN/Inf")
+
+    # Schema v2 stores canonical body/point XYZ targets.  The legacy per-foot
+    # Z arrays remain compatibility aliases for the current Viewer/artifact
+    # readers and must agree exactly with the canonical XYZ table.
+    if position_table.target_count != 8:
+        raise ValueError("Main Foot position target table must contain eight points")
+    canonical_z = position_table.xyz[:, :, 2]
+    compatibility_z = np.concatenate((
+        np.asarray(target["left_geom_target_z"], dtype=np.float64),
+        np.asarray(target["right_geom_target_z"], dtype=np.float64),
+    ), axis=1)
+    if not np.allclose(canonical_z, compatibility_z, atol=1e-12):
+        raise ValueError("Canonical position targets disagree with Foot Z compatibility fields")
     return target

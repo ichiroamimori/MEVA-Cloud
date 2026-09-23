@@ -12,12 +12,14 @@ try:
     from .motion_viewer import build_motion_viewer_data, write_motion_viewer
     from .mapping_tasks import quat_rotate_vec
     from .robot_runtime_definition import load_robot_runtime_definition_for_config
+    from .position_targets import load_position_target_table
 except ImportError:
     from foot_support import load_foot_support_definition, support_point_metadata
     from motion_io import quaternion_error_rotvec
     from motion_viewer import build_motion_viewer_data, write_motion_viewer
     from mapping_tasks import quat_rotate_vec
     from robot_runtime_definition import load_robot_runtime_definition_for_config
+    from position_targets import load_position_target_table
 
 
 def write_main_viewer(
@@ -78,12 +80,23 @@ def write_main_viewer(
     foot_support_position = np.asarray(
         data.arrays["foot_support_point_pos"], dtype=np.float32
     )
-    foot_support_target = np.column_stack((
-        np.asarray(target["left_geom_target_z"], dtype=np.float32),
-        np.asarray(target["right_geom_target_z"], dtype=np.float32),
-    ))
+    position_table = load_position_target_table(
+        target, expected_frames=len(motion["frame"])
+    )
+    expected_position_keys = [
+        (support_definition.sides[side].body_name, point_name)
+        for side in ("left", "right")
+        for point_name in support_definition.sides[side].names
+    ]
+    if [definition.key for definition in position_table.definitions] != expected_position_keys:
+        raise ValueError("Main Viewer position targets do not match Foot support manifest")
+    foot_support_target_xyz = np.asarray(position_table.xyz, dtype=np.float32)
+    foot_support_residual_xyz = (
+        foot_support_target_xyz - foot_support_position
+    ).astype(np.float32)
+    foot_support_target = foot_support_target_xyz[:, :, 2]
     foot_support_result = foot_support_position[:, :, 2]
-    foot_support_residual = (foot_support_target - foot_support_result).astype(np.float32)
+    foot_support_residual = foot_support_residual_xyz[:, :, 2]
 
     direction_target = np.stack((
         target["left_pelvis_to_foot_direction"],
@@ -122,6 +135,9 @@ def write_main_viewer(
             position_residual, axis=2
         ).astype(np.float32),
         "foot_support_point_pos": foot_support_position,
+        "foot_support_target_xyz_m": foot_support_target_xyz,
+        "foot_support_result_xyz_m": foot_support_position,
+        "foot_support_residual_xyz_m": foot_support_residual_xyz,
         "foot_support_target_z_m": foot_support_target,
         "foot_support_result_z_m": foot_support_result,
         "foot_support_residual_z_m": foot_support_residual,
@@ -203,6 +219,19 @@ def write_main_viewer(
     arrays["frame_status"] = frame_status
     arrays["frame_valid"] = np.isin(frame_status, (0, 1)).astype(np.uint8)
     errors = list(frame_errors or [])
+    raw_weights = dict(config.get("main", {}).get(
+        "ground_contact_height_correction", {}
+    ).get("sole_position_weights", {}))
+    foot_task_axes: list[str] = []
+    for side in ("left", "right"):
+        rows_for_side = raw_weights.get(side, [])
+        if len(rows_for_side) != 4:
+            raise ValueError(f"Main Viewer {side} Foot weight count mismatch")
+        for values in rows_for_side:
+            foot_task_axes.append("".join(
+                axis for axis in ("x", "y", "z")
+                if float(values.get(axis, 0.0)) > 0.0
+            ) or "none")
     metadata = {
         "main_id": str(config.get("main_id", "")),
         "artifact_generation_id": str(config.get("artifact_generation_id", "")),
@@ -219,9 +248,9 @@ def write_main_viewer(
         }],
         "foot_support_points": support_point_metadata(support_definition),
         "foot_support_point_names": foot_support_names,
-        "foot_support_task_axes": ["z"] * len(foot_support_names),
+        "foot_support_task_axes": foot_task_axes,
         "foot_geom_task_names": foot_support_names,
-        "foot_geom_task_axes": ["z"] * len(foot_support_names),
+        "foot_geom_task_axes": foot_task_axes,
         "gcp_sides": ["left", "right"],
         "support_state_codes": {
             "0": "FLYING", "1": "SINGLE_LEFT", "2": "SINGLE_RIGHT",
