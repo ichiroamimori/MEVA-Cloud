@@ -20,6 +20,7 @@ window.launchRobotViewer = function(registration, motion, button, status) {
     query.set("run_id", motion.run_id);
     query.set("stage", motion.stage || "primary");
     query.set("main_id", motion.main_id || "legacy");
+    query.set("post_id", motion.post_id || "new");
   }
   const opened = window.open(`/robot-viewer/?${query}`, "_blank");
   if (opened) opened.opener = null;

@@ -191,6 +191,44 @@ def _sole_weights(raw: dict) -> dict[str, list[np.ndarray]]:
     return result
 
 
+def _generic_position_weights(raw: Any) -> dict[tuple[str, str], np.ndarray]:
+    """Read point-resolved XYZ weights for non-Foot Common IK targets.
+
+    Foot support points remain controlled by the existing Main UI
+    ``sole_position_weights``.  Additional Post/feature targets are resolved by
+    their canonical ``(body, point)`` key.
+    """
+    if raw is None:
+        return {}
+    if not isinstance(raw, list):
+        raise ValueError("position_target_weights must be an array")
+    result: dict[tuple[str, str], np.ndarray] = {}
+    for row in raw:
+        if not isinstance(row, dict):
+            raise ValueError("Each position_target_weights row must be an object")
+        body = str(row.get("body") or "").strip()
+        point = str(row.get("point") or "").strip()
+        if not body or not point:
+            raise ValueError("position_target_weights requires body and point")
+        key = (body, point)
+        if key in result:
+            raise ValueError(
+                f"Duplicate position_target_weights row for {body}:{point}"
+            )
+        try:
+            weight = np.asarray([row[axis] for axis in ("x", "y", "z")], dtype=float)
+        except KeyError as exc:
+            raise ValueError(
+                f"position_target_weights for {body}:{point} requires x/y/z"
+            ) from exc
+        if not np.all(np.isfinite(weight)) or np.any(weight < 0.0):
+            raise ValueError(
+                f"position_target_weights for {body}:{point} must be finite and non-negative"
+            )
+        result[key] = weight
+    return result
+
+
 def prepare_main_preprocessing(
     *,
     config_path: Path,
@@ -550,30 +588,67 @@ def prepare_main_ik_from_target(
     # Canonical world-XYZ targets are Robot-independent body/point records.
     # The existing Main UI Config remains authoritative for XYZ weights.
     position_table = load_position_target_table(target, expected_frames=n)
-    expected_keys: list[tuple[str, str]] = []
-    position_weights: list[np.ndarray] = []
-    position_labels: list[tuple[str, int]] = []
-    expected_local: list[np.ndarray] = []
+    actual_index = position_table.index_by_key()
+    generic_weights = _generic_position_weights(cfg.get("position_target_weights", []))
+
+    # Resolve the eight canonical Foot support targets by key, not by table
+    # length/order.  Post is allowed to append additional generic position
+    # targets to the same Common IK artifact.
+    foot_keys: set[tuple[str, str]] = set()
+    position_weights: list[np.ndarray | None] = [None] * position_table.target_count
+    position_labels: list[str] = [
+        f"position_target_{index + 1}_active_position_m"
+        for index in range(position_table.target_count)
+    ]
     for side in ("left", "right"):
         support_side = support_definition.sides[side]
         for point_index, point_name in enumerate(support_side.names):
-            expected_keys.append((support_side.body_name, point_name))
-            expected_local.append(support_side.local_positions[point_index])
-            position_weights.append(weights[side][point_index])
-            position_labels.append((side, point_index))
-    actual_keys = [definition.key for definition in position_table.definitions]
-    if actual_keys != expected_keys:
-        raise ValueError(
-            "Main target position point order does not match Robot Foot manifest"
-        )
-    for definition, local in zip(position_table.definitions, expected_local):
-        if not np.allclose(definition.local_position, local, atol=1e-12):
-            raise ValueError(
-                "Main target position local coordinates do not match Robot Foot manifest"
+            key = (support_side.body_name, str(point_name))
+            foot_keys.add(key)
+            if key not in actual_index:
+                raise ValueError(
+                    f"Target is missing canonical {side} Foot support point: {key}"
+                )
+            target_index = actual_index[key]
+            definition = position_table.definitions[target_index]
+            expected_local = np.asarray(
+                support_side.local_positions[point_index], dtype=np.float64
+            )
+            if not np.allclose(
+                definition.local_position, expected_local, atol=1e-12
+            ):
+                raise ValueError(
+                    "Target position local coordinates do not match Robot Foot manifest"
+                )
+            position_weights[target_index] = weights[side][point_index]
+            position_labels[target_index] = (
+                f"{side}_sole_{point_index + 1}_active_position_m"
             )
 
+    # Every non-Foot canonical target must have an explicit point-resolved
+    # Config weight row.  No implicit zero-weight target is permitted.
+    for target_index, definition in enumerate(position_table.definitions):
+        if definition.key in foot_keys:
+            continue
+        weight = generic_weights.get(definition.key)
+        if weight is None:
+            raise ValueError(
+                "No Config XYZ weight is defined for position target "
+                f"{definition.body_name}:{definition.point_name}"
+            )
+        position_weights[target_index] = weight
+        position_labels[target_index] = (
+            f"position_{definition.body_name}_{definition.point_name}_active_position_m"
+        )
+
+    if any(weight is None for weight in position_weights):
+        raise RuntimeError("Internal error while resolving Common IK position weights")
+    resolved_position_weights = [
+        np.asarray(weight, dtype=float) for weight in position_weights if weight is not None
+    ]
+
     position_tasks: list[BodyPointPositionTask] = []
-    for definition, weight in zip(position_table.definitions, position_weights):
+    for definition, weight in zip(position_table.definitions, resolved_position_weights):
         position_tasks.append(BodyPointPositionTask(
             model,
             body_name=definition.body_name,
@@ -669,14 +744,13 @@ def prepare_main_ik_from_target(
                 ))),
             )] + diagnostics
 
-            for target_index, (task, weight, label) in enumerate(zip(
-                position_tasks, position_weights, position_labels
+            for target_index, (task, weight, diagnostic_key) in enumerate(zip(
+                position_tasks, resolved_position_weights, position_labels
             )):
                 active_axes = np.asarray(weight, dtype=float) > 0.0
                 if np.any(active_axes):
                     task.set_target(position_table.xyz[frame_index, target_index])
                     tasks.append(task)
-                side, point_index = label
 
                 def measure_position(
                     current,
@@ -694,10 +768,10 @@ def prepare_main_ik_from_target(
                     return float(np.max(np.abs(error[active_axes])))
 
                 diagnostics.append(IKDiagnosticTarget(
-                    key=f"{side}_sole_{point_index + 1}_active_position_m",
+                    key=diagnostic_key,
                     metadata={
                         "source_frame": source_frame,
-                        "target": "main_target_npz_xyz",
+                        "target": "target_npz_xyz",
                         "body": task.body_name,
                         "point": task.point_name,
                         "active_axes": [
@@ -713,10 +787,7 @@ def prepare_main_ik_from_target(
             prepare=prepare_frame,
             initial_q=initial_qpos[frame_index].copy(),
         ))
-    diagnostic_keys = config_link_names + ["pelvis_position_m"] + [
-        f"{side}_sole_{index + 1}_active_position_m"
-        for side in ("left", "right") for index in range(4)
-    ]
+    diagnostic_keys = config_link_names + ["pelvis_position_m"] + position_labels
     settings = build_solver_settings(
         model=model,
         cfg=cfg,

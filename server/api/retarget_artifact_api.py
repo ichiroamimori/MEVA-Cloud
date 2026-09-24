@@ -25,6 +25,7 @@ router = APIRouter()
 
 RUN_RE = re.compile(r"^\d{10}$")
 MAIN_ID_RE = re.compile(r"^(\d{10})-(\d{2})$")
+POST_ID_RE = re.compile(r"^(\d{10}-\d{2})-P(\d{2})$")
 SAFE_COMPONENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 JOBS: dict[str, dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
@@ -118,6 +119,19 @@ def resolve_main_result_dir(
     if must_exist:
         raise HTTPException(status_code=404, detail=f"Main result not found: {main_id}")
     return preferred
+
+def resolve_post_result_dir(
+    capsule_id: str, robot_variant: str, run_id: str, main_id: str,
+    post_id: str, user_id: str = "local_user",
+) -> Path:
+    if not POST_ID_RE.fullmatch(post_id) or not post_id.startswith(f"{main_id}-P"):
+        raise HTTPException(status_code=400, detail="Invalid post_id; select a completed Post result")
+    main_dir = resolve_main_result_dir(capsule_id, robot_variant, run_id, main_id, user_id)
+    result = main_dir / post_id
+    if not result.is_dir():
+        raise HTTPException(status_code=404, detail=f"Post result not found: {post_id}")
+    return result
+
 
 def list_main_result_ids(path: Path, run_id: str) -> list[str]:
     """List both new <Primary>/<Main ID> and legacy <Primary>/main/<Main ID>."""

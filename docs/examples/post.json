@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.1",
+  "generator": "clap",
+  "frame_space": "source",
+  "start_frame": 100,
+  "end_frame": 800,
+  "first_ratio": 0.5,
+  "first": {
+    "type": "link",
+    "name": "left_wrist_yaw_link",
+    "local_xyz_m": [0.10, 0.0, 0.0]
+  },
+  "second": {
+    "type": "link",
+    "name": "right_wrist_yaw_link",
+    "local_xyz_m": [0.08, 0.01, 0.0]
+  },
+  "events": [
+    {
+      "frame": 200
+    },
+    {
+      "frame": 500
+    },
+    {
+      "frame": 600
+    }
+  ],
+  "debug_csv": true
+}

@@ -35,7 +35,7 @@ function cleanParams() {
   const required = ["manufacturer", "robot_id", "robot_variant"];
   for (const name of required) if (!source.get(name)) throw new Error(`Viewer URLに ${name} がありません。`);
   const result = new URLSearchParams();
-  for (const name of ["manufacturer", "robot_id", "robot_variant", "capsule_id", "run_id", "stage", "main_id", "user_id"])
+  for (const name of ["manufacturer", "robot_id", "robot_variant", "capsule_id", "run_id", "stage", "main_id", "post_id", "user_id"])
     if (source.get(name)) result.set(name, source.get(name));
   return {api: result, source};
 }
@@ -107,6 +107,7 @@ class RobotViewer {
     this.motionJointAddresses = [];
     this.freeQposAddress = -1;
     this.motionFrame = 0;
+    this.previousMotionRoot = null;
     this.playing = false;
     this.playStartedAt = 0;
     this.playStartedFrame = 0;
@@ -323,6 +324,7 @@ class RobotViewer {
 
   applyPose(kind, frame = 0) {
     this.setPlaying(false);
+    this.previousMotionRoot = null;
     if (kind === "motion") {
       if (!this.motion) { this.warn("Motion data is unavailable."); ui.pose.value = "model_default"; return; }
       this.applyMotionFrame(frame);
@@ -395,6 +397,17 @@ class RobotViewer {
       qpos[this.motionJointAddresses[column]] = dof[index * jointNames.length + column];
     for (let i = 0; i < qpos.length; i++) if (!Number.isFinite(qpos[i])) { this.warn(`Invalid qpos at index ${i}.`); return; }
     this.mujoco.mj_forward(this.model, this.data);
+    if (this.freeQposAddress >= 0) {
+      const address = this.freeQposAddress;
+      const root = new THREE.Vector3(qpos[address], qpos[address + 1], qpos[address + 2]);
+      if (this.previousMotionRoot) {
+        const displacement = root.clone().sub(this.previousMotionRoot);
+        this.camera.position.add(displacement);
+        this.controls.target.add(displacement);
+        this.controls.update();
+      }
+      this.previousMotionRoot = root;
+    }
     this.motionFrame = index;
     this.sceneDirty = true;
     const now = performance.now();

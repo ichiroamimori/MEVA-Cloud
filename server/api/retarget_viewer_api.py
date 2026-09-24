@@ -21,6 +21,7 @@ from server.api.retarget_artifact_api import (
     default_config_path,
     load_json,
     resolve_main_result_dir,
+    resolve_post_result_dir,
     robot_dir,
     run_config_path,
 )
@@ -103,11 +104,19 @@ def prepare_viewer(
     main_id: str = "legacy",
     robot_variant: str = "g1_29dof",
     user_id: str = "local_user",
+    post_id: str = "new",
 ):
     meva_only = run_id == "new"
     if not meva_only and not RUN_RE.fullmatch(run_id):
         raise HTTPException(status_code=400, detail="Invalid run_id")
 
+    post_dir = None
+    if post_id != "new":
+        post_dir = resolve_post_result_dir(
+            capsule_id, robot_variant, run_id, main_id, post_id, user_id
+        )
+        if not (post_dir / f"{post_id}.npz").is_file():
+            raise HTTPException(status_code=404, detail="Completed Post motion not found")
     rdir = robot_dir(capsule_id, robot_variant, user_id)
 
     if meva_only:
@@ -161,7 +170,9 @@ def prepare_viewer(
         # New Primary and Main runs both have a persisted, self-contained
         # Viewer BIN. Canonical NPZ / legacy PKL remain read-only fallbacks.
         if not meva_only:
-            for stage, label in (("primary", "Primary"), ("main", "Main")):
+            for stage, label in (("primary", "Primary"), ("main", "Main"), ("post", "Post")):
+                if stage == "post" and post_dir is None:
+                    continue
                 stage_dir = run_dir
                 file_id = run_id
                 if stage == "main" and main_id != "legacy":
@@ -171,8 +182,10 @@ def prepare_viewer(
                         capsule_id, robot_variant, run_id, main_id, user_id
                     )
                     file_id = main_id
+                if stage == "post":
+                    stage_dir, file_id = post_dir, post_id
                 viewer_path = stage_dir / f"{file_id}_{stage}_viewer.bin"
-                motion_path = stage_dir / f"{file_id}_{stage}.npz"
+                motion_path = stage_dir / (f"{file_id}.npz" if stage == "post" else f"{file_id}_{stage}.npz")
                 if not motion_path.exists():
                     legacy_candidates = [stage_dir / f"{file_id}_{stage}.pkl"]
                     if stage == "primary":
@@ -184,6 +197,8 @@ def prepare_viewer(
                 if not source_path.exists():
                     continue
                 stage_cfg = cfg
+                if stage == "post":
+                    stage_cfg = load_json(stage_dir / f"{post_id}_config.json")
                 if stage == "main":
                     for candidate in (
                         stage_dir / f"{file_id}_main_config.json",
@@ -218,6 +233,7 @@ def prepare_viewer(
                         f"?capsule_id={capsule_id}&robot_variant={robot_variant}"
                         f"&run_id={run_id}&stage={stage}&user_id={user_id}"
                         f"&main_id={main_id}"
+                        f"&post_id={post_id}"
                         f"&rev={source_path.stat().st_mtime_ns}"
                     ),
                     "file": source_path.name,
@@ -269,7 +285,7 @@ def prepare_viewer(
             },
         ) from exc
 
-    available_stages = [x for x in ("meva", "primary", "main") if x in sources]
+    available_stages = [x for x in ("meva", "primary", "main", "post") if x in sources]
     return {
         "ok": True,
         "run_id": run_id,
@@ -315,16 +331,22 @@ def get_primary_post_file(
 def get_retarget_viewer_file(
     capsule_id: str,
     run_id: str,
-    stage: Literal["primary", "main"] = "primary",
+    stage: Literal["primary", "main", "post"] = "primary",
     main_id: str = "legacy",
     robot_variant: str = "g1_29dof",
     user_id: str = "local_user",
+    post_id: str = "new",
 ):
     if not RUN_RE.fullmatch(run_id):
         raise HTTPException(status_code=400, detail="Invalid run_id")
     run = robot_dir(capsule_id, robot_variant, user_id) / run_id
     result_dir = run
     file_id = run_id
+    if stage == "post":
+        result_dir = resolve_post_result_dir(
+            capsule_id, robot_variant, run_id, main_id, post_id, user_id
+        )
+        file_id = post_id
     if stage == "main" and main_id != "legacy":
         if not MAIN_ID_RE.fullmatch(main_id) or not main_id.startswith(f"{run_id}-"):
             raise HTTPException(status_code=400, detail="Invalid main_id")
@@ -366,7 +388,7 @@ def get_retarget_viewer_file(
         from server.retarget.viewer_data import build_retarget_viewer_bytes
         payload = build_retarget_viewer_bytes(
             repo_root(), capsule_id, robot_variant, run_id, user_id,
-            stage=stage, main_id=main_id,
+            stage=stage, main_id=main_id, post_id=post_id,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -423,4 +445,3 @@ def get_meva_viewer_file(
         filename=path.name,
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
-

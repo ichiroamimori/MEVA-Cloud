@@ -85,6 +85,22 @@ class MainTargetTest(unittest.TestCase):
                 "position_target_body", "position_target_point",
                 "position_target_local_position", "position_target_xyz",
             }.issubset(set(loaded)))
+            legacy = {key: value for key, value in loaded.items()
+                      if key != "initial_qpos" and not key.startswith("position_target_")}
+            legacy["schema_version"] = np.asarray("1.2")
+            np.savez_compressed(path, **legacy)
+            with self.assertRaisesRegex(ValueError, "initial_qpos"):
+                load_main_target(path)
+            load_main_target(path, allow_legacy_for_post=True)
+            legacy["schema_version"] = np.asarray("2.0")
+            np.savez_compressed(path, **legacy)
+            with self.assertRaisesRegex(ValueError, "initial_qpos"):
+                load_main_target(path, allow_legacy_for_post=True)
+            legacy["schema_version"] = np.asarray("1.2")
+            legacy["left_gcp_corrected"] = np.full(n, 2.0)
+            np.savez_compressed(path, **legacy)
+            with self.assertRaisesRegex(ValueError, "corrected GCP"):
+                load_main_target(path, allow_legacy_for_post=True)
 
     def test_existing_ui_xyz_weights_drive_generic_foot_tasks(self):
         root = Path(__file__).resolve().parents[2]

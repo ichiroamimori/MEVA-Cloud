@@ -322,18 +322,25 @@ def build_main_target(
 
 
 def load_main_target(
-    path: Path, *, expected_frames: int | None = None, expected_fps: float | None = None
+    path: Path, *, expected_frames: int | None = None, expected_fps: float | None = None,
+    allow_legacy_for_post: bool = False,
 ) -> dict[str, Any]:
     with np.load(path, allow_pickle=False) as archive:
         target = {key: archive[key].copy() for key in archive.files}
     n = len(target["frame"])
-    if "initial_qpos" not in target or target["initial_qpos"].ndim != 2:
-        raise ValueError("Invalid main target field initial_qpos")
-    if target["initial_qpos"].shape[0] != n or not np.all(np.isfinite(target["initial_qpos"])):
-        raise ValueError("Main initial_qpos must be finite and match the target frame count")
-    position_table = load_position_target_table(target, expected_frames=n)
-    if position_table.target_count == 0:
-        raise ValueError("Main target must contain at least one position target")
+    # Only Post preprocessing may consume v1.2: it reconstructs qpos and
+    # canonical XYZ targets from completed Main motion before Common IK.
+    legacy_post = allow_legacy_for_post and str(
+        np.asarray(target.get("schema_version", "")).item()
+    ) == "1.2"
+    if not legacy_post:
+        if "initial_qpos" not in target or target["initial_qpos"].ndim != 2:
+            raise ValueError("Invalid main target field initial_qpos")
+        if target["initial_qpos"].shape[0] != n or not np.all(np.isfinite(target["initial_qpos"])):
+            raise ValueError("Main initial_qpos must be finite and match the target frame count")
+        position_table = load_position_target_table(target, expected_frames=n)
+        if position_table.target_count == 0:
+            raise ValueError("Main target must contain at least one position target")
     expected_shapes = {
         "time_s": (n,), "source_frame_float": (n,),
         "source_frame_nearest": (n,), "pelvis_target_xyz": (n, 3),
@@ -423,16 +430,66 @@ def load_main_target(
         if not np.all(np.isfinite(geom_z)):
             raise ValueError(f"{side} GEOM target Z contains NaN/Inf")
 
-    # Schema v2 stores canonical body/point XYZ targets.  The legacy per-foot
-    # Z arrays remain compatibility aliases for the current Viewer/artifact
-    # readers and must agree exactly with the canonical XYZ table.
-    if position_table.target_count != 8:
-        raise ValueError("Main Foot position target table must contain eight points")
-    canonical_z = position_table.xyz[:, :, 2]
+    if legacy_post:
+        return target
+
+    # Schema v2 stores canonical body/point XYZ targets.  Main currently owns
+    # eight Foot support points, while later stages (Post) may append additional
+    # generic body-point targets.  The legacy per-foot Z arrays are compatibility
+    # aliases for the Foot subset only and must agree exactly with those points.
+    if position_table.target_count < 8:
+        raise ValueError("Target position table must contain the eight Foot support points")
+
+    support_metadata = all(
+        key in target
+        for key in (
+            "left_support_body", "right_support_body",
+            "left_support_local_position", "right_support_local_position",
+        )
+    )
+    foot_indices: list[int] = []
+    if support_metadata:
+        for side in ("left", "right"):
+            body_name = str(np.asarray(target[f"{side}_support_body"]).item())
+            local_positions = np.asarray(
+                target[f"{side}_support_local_position"], dtype=np.float64
+            )
+            if local_positions.shape != (4, 3):
+                raise ValueError(
+                    f"Invalid {side} support local positions: expected (4, 3)"
+                )
+            for local_position in local_positions:
+                matches = [
+                    index
+                    for index, definition in enumerate(position_table.definitions)
+                    if definition.body_name == body_name
+                    and np.allclose(
+                        definition.local_position, local_position, atol=1e-12
+                    )
+                ]
+                if len(matches) != 1:
+                    raise ValueError(
+                        f"Could not uniquely resolve canonical {side} Foot support point"
+                    )
+                foot_indices.append(matches[0])
+    else:
+        # Compatibility for an older pure-Main v2 artifact: when there are
+        # exactly eight targets, they are the canonical Foot points.  Once extra
+        # targets exist, explicit support metadata is required to identify the
+        # Foot subset without relying on ordering.
+        if position_table.target_count != 8:
+            raise ValueError(
+                "Target with extra position points requires Foot support metadata"
+            )
+        foot_indices = list(range(8))
+
+    canonical_z = position_table.xyz[:, foot_indices, 2]
     compatibility_z = np.concatenate((
         np.asarray(target["left_geom_target_z"], dtype=np.float64),
         np.asarray(target["right_geom_target_z"], dtype=np.float64),
     ), axis=1)
     if not np.allclose(canonical_z, compatibility_z, atol=1e-12):
-        raise ValueError("Canonical position targets disagree with Foot Z compatibility fields")
+        raise ValueError(
+            "Canonical Foot position targets disagree with Foot Z compatibility fields"
+        )
     return target

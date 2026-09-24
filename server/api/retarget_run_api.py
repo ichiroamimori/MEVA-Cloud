@@ -21,6 +21,7 @@ from server.api.retarget_artifact_api import (
     JOBS,
     JOBS_LOCK,
     MAIN_ID_RE,
+    POST_ID_RE,
     RUN_RE,
     _cleanup_main_staging,
     _main_primary_frame_count,
@@ -154,6 +155,25 @@ class MainRunRequest(BaseModel):
     config: dict[str, Any]
     note: str = Field(default="", max_length=2000)
     backend: Literal["local_python", "remote_python"] | None = None
+
+class PostRunRequest(BaseModel):
+    capsule_id: str
+    run_id: str
+    main_id: str
+    post_id: str = "new"
+    robot_variant: str = "g1_29dof"
+    user_id: str = "local_user"
+    config: dict[str, Any]
+    note: str = Field(default="", max_length=2000)
+
+
+class PostDefaultConfigRequest(BaseModel):
+    capsule_id: str
+    run_id: str
+    main_id: str
+    robot_variant: str = "g1_29dof"
+    user_id: str = "local_user"
+    config: dict[str, Any]
 
 
 @router.get("/compute-backend")
@@ -904,6 +924,341 @@ def run_main_start(req: MainRunRequest):
             (CLOUD_JOB_ROOT / f"{job_id}.json").unlink(missing_ok=True)
         raise
     return JOBS[job_id]
+
+
+def _post_root(main_dir: Path) -> Path:
+    return main_dir
+
+
+def _post_default_config_path(main_dir: Path) -> Path:
+    return _post_root(main_dir) / "post_config.json"
+
+
+def _post_result_dir(main_dir: Path, post_id: str, *, must_exist: bool = True) -> Path:
+    if not POST_ID_RE.fullmatch(post_id):
+        raise HTTPException(status_code=400, detail="Invalid post_id")
+    path = _post_root(main_dir) / post_id
+    if must_exist and not path.is_dir():
+        raise HTTPException(status_code=404, detail=f"Post result not found: {post_id}")
+    return path
+
+
+def _list_post_ids(main_dir: Path, main_id: str) -> list[str]:
+    root = _post_root(main_dir)
+    if not root.is_dir():
+        return []
+    prefix = f"{main_id}-P"
+    return sorted(
+        [
+            path.name for path in root.iterdir()
+            if path.is_dir() and POST_ID_RE.fullmatch(path.name)
+            and path.name.startswith(prefix)
+        ],
+        reverse=True,
+    )
+
+
+def _allocate_post_id(main_dir: Path, main_id: str, reservation_id: str) -> tuple[str, Path]:
+    root = _post_root(main_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    for number in range(1, 100):
+        candidate = f"{main_id}-P{number:02d}"
+        final_dir = root / candidate
+        marker = root / f".{candidate}.reserved"
+        if final_dir.exists():
+            continue
+        try:
+            with marker.open("x", encoding="utf-8") as stream:
+                stream.write(reservation_id + "\n")
+        except FileExistsError:
+            continue
+        if final_dir.exists():
+            marker.unlink(missing_ok=True)
+            continue
+        return candidate, marker
+    raise HTTPException(status_code=409, detail=f"Post ID range exhausted for {main_id}")
+
+
+def _release_post_reservation(marker: Path | None, reservation_id: str) -> None:
+    if marker is None:
+        return
+    try:
+        if marker.read_text(encoding="utf-8").strip() == reservation_id:
+            marker.unlink(missing_ok=True)
+    except FileNotFoundError:
+        pass
+
+
+def _post_runtime_config(main_config: dict[str, Any], overlay: dict[str, Any] | None = None) -> dict[str, Any]:
+    cfg = deepcopy(main_config)
+    if isinstance(overlay, dict):
+        # Post default/result Config is a complete runtime snapshot.  Prefer its
+        # solver/weight settings while keeping the selected Main's current
+        # identity and source artifacts authoritative.
+        runtime_keys = {
+            "capsule_id", "source", "frame_range", "sampling", "robot",
+            "target_robot", "primary_run_id", "main_id", "main_target_npz",
+            "primary_motion_file", "primary_target_npz", "main_runtime_context",
+            "main_calibration", "foot_to_ground_offset",
+        }
+        for key, value in overlay.items():
+            if key not in runtime_keys:
+                cfg[key] = deepcopy(value)
+    cfg["retarget_stage"] = "post"
+    if not isinstance(overlay, dict):
+        cfg["name"] = "Post Config"
+        cfg["config_name"] = "Post Config"
+    post_cfg = cfg.setdefault("post", {})
+    post_cfg.setdefault("position_weight_xyz", [100.0, 100.0, 100.0])
+    for key in (
+        "spec_schema_version", "generator", "source_spec_file",
+        "source_main_motion", "source_main_target", "post_target_npz", "summary",
+    ):
+        post_cfg.pop(key, None)
+    # body/point rows are generated from post.json at execution time; the UI-owned
+    # semantic XYZ weight remains in post.position_weight_xyz.
+    cfg.pop("position_target_weights", None)
+    cfg.pop("post_id", None)
+    cfg.pop("artifact_generation_id", None)
+    return cfg
+
+
+@router.get("/post/config")
+def get_post_config(
+    capsule_id: str,
+    run_id: str,
+    main_id: str,
+    post_id: str = "new",
+    robot_variant: str = "g1_29dof",
+    user_id: str = "local_user",
+):
+    if not RUN_RE.fullmatch(run_id):
+        raise HTTPException(status_code=400, detail="Invalid run_id")
+    if not MAIN_ID_RE.fullmatch(main_id) or not main_id.startswith(f"{run_id}-"):
+        raise HTTPException(status_code=400, detail="Invalid main_id")
+    main_dir = resolve_main_result_dir(
+        capsule_id, robot_variant, run_id, main_id, user_id
+    )
+    main_motion = main_dir / f"{main_id}_main.npz"
+    main_target = main_dir / f"{main_id}_main_target.npz"
+    main_config_path = main_dir / f"{main_id}_main_config.json"
+    missing = [
+        path.name for path in (main_motion, main_target, main_config_path)
+        if not path.is_file()
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=409,
+            detail="Post requires a complete Main result: " + ", ".join(missing),
+        )
+    main_config = load_json(main_config_path)
+    post_ids = _list_post_ids(main_dir, main_id)
+    post_json = main_dir / "post.json"
+    if post_id == "new":
+        overlay_path = _post_default_config_path(main_dir)
+        overlay = load_json(overlay_path) if overlay_path.is_file() else None
+        cfg = _post_runtime_config(main_config, overlay)
+        post_done = False
+    else:
+        result_dir = _post_result_dir(main_dir, post_id)
+        config_path = result_dir / f"{post_id}_config.json"
+        motion_path = result_dir / f"{post_id}.npz"
+        if not config_path.is_file():
+            raise HTTPException(status_code=404, detail=f"Post Config not found: {post_id}")
+        cfg = _post_runtime_config(main_config, load_json(config_path))
+        cfg["post_id"] = post_id
+        post_done = motion_path.is_file()
+    return {
+        "run_id": run_id,
+        "main_id": main_id,
+        "post_id": post_id,
+        "post_ids": post_ids,
+        "post_done": post_done,
+        "post_json_exists": post_json.is_file(),
+        "post_json_name": post_json.name,
+        "config": cfg,
+    }
+
+
+@router.post("/post/default")
+def save_post_default(req: PostDefaultConfigRequest):
+    if not RUN_RE.fullmatch(req.run_id):
+        raise HTTPException(status_code=400, detail="Invalid run_id")
+    if not MAIN_ID_RE.fullmatch(req.main_id) or not req.main_id.startswith(f"{req.run_id}-"):
+        raise HTTPException(status_code=400, detail="Invalid main_id")
+    main_dir = resolve_main_result_dir(
+        req.capsule_id, req.robot_variant, req.run_id, req.main_id, req.user_id
+    )
+    main_cfg_path = main_dir / f"{req.main_id}_main_config.json"
+    if not main_cfg_path.is_file():
+        raise HTTPException(status_code=409, detail="Main Config not found")
+    cfg = _post_runtime_config(load_json(main_cfg_path), req.config)
+    cfg["name"] = str(req.config.get("name") or req.config.get("config_name") or "Post Config")
+    cfg["config_name"] = cfg["name"]
+    cfg["retarget_stage"] = "post"
+    cfg.pop("post_id", None)
+    path = _post_default_config_path(main_dir)
+    atomic_write_json(path, cfg)
+    return {"ok": True, "config": cfg, "path": str(path)}
+
+
+def _publish_post_artifact_set(
+    staging_dir: Path, final_dir: Path, post_id: str,
+) -> tuple[Path, list[str]]:
+    required = [
+        f"{post_id}_config.json",
+        f"{post_id}_spec.json",
+        f"{post_id}.npz",
+        f"{post_id}.pkl",
+        f"{post_id}_target.npz",
+    ]
+    optional = [f"{post_id}_targets.csv"]
+    missing = [name for name in required if not (staging_dir / name).is_file()]
+    if missing:
+        raise RuntimeError("Incomplete Post artifact set: " + ", ".join(missing))
+
+    final_dir.mkdir(parents=True, exist_ok=True)
+    names = required + [name for name in optional if (staging_dir / name).is_file()]
+    backups: list[tuple[Path, Path]] = []
+    published: list[Path] = []
+    try:
+        for name in names:
+            destination = final_dir / name
+            backup = final_dir / f".{name}.post-backup"
+            backup.unlink(missing_ok=True)
+            if destination.exists():
+                destination.replace(backup)
+                backups.append((destination, backup))
+            (staging_dir / name).replace(destination)
+            published.append(destination)
+        for name in optional:
+            if name not in names:
+                (final_dir / name).unlink(missing_ok=True)
+        for _, backup in backups:
+            backup.unlink(missing_ok=True)
+    except Exception:
+        for destination in published:
+            destination.unlink(missing_ok=True)
+        for destination, backup in reversed(backups):
+            if backup.exists():
+                backup.replace(destination)
+        raise
+    return final_dir, sorted(path.name for path in final_dir.iterdir() if path.is_file())
+
+
+@router.post("/post/run-start")
+def run_post_start(req: PostRunRequest):
+    if not RUN_RE.fullmatch(req.run_id):
+        raise HTTPException(status_code=400, detail="Invalid run_id")
+    if not MAIN_ID_RE.fullmatch(req.main_id) or not req.main_id.startswith(f"{req.run_id}-"):
+        raise HTTPException(status_code=400, detail="Invalid main_id")
+    main_dir = resolve_main_result_dir(
+        req.capsule_id, req.robot_variant, req.run_id, req.main_id, req.user_id
+    )
+    main_motion = main_dir / f"{req.main_id}_main.npz"
+    main_target = main_dir / f"{req.main_id}_main_target.npz"
+    main_config = main_dir / f"{req.main_id}_main_config.json"
+    post_spec_source = main_dir / "post.json"
+    missing = [
+        path.name for path in (main_motion, main_target, main_config, post_spec_source)
+        if not path.is_file()
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=409,
+            detail="Post requires Main artifacts and post.json: " + ", ".join(missing),
+        )
+
+    # Validate post.json before any result ID is reserved or files are written.
+    try:
+        spec = load_json(post_spec_source)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid post.json: {exc}") from exc
+    if not isinstance(spec, dict):
+        raise HTTPException(status_code=400, detail="post.json root must be an object")
+
+    job_id = uuid.uuid4().hex
+    reservation: Path | None = None
+    if req.post_id == "new":
+        post_id, reservation = _allocate_post_id(main_dir, req.main_id, job_id)
+        overwrite = False
+    else:
+        post_id = req.post_id
+        if not POST_ID_RE.fullmatch(post_id) or not post_id.startswith(f"{req.main_id}-P"):
+            raise HTTPException(status_code=400, detail="Invalid post_id")
+        final_existing = _post_result_dir(main_dir, post_id)
+        overwrite = (final_existing / f"{post_id}.npz").is_file()
+
+    final_dir = _post_result_dir(main_dir, post_id, must_exist=False)
+    staging_dir = _post_root(main_dir) / f".{post_id}.{job_id}.staging"
+    try:
+        cfg = _post_runtime_config(load_json(main_config), req.config)
+        cfg["artifact_generation_id"] = job_id
+        cfg["retarget_stage"] = "post"
+        cfg["post_source_main_id"] = req.main_id
+        cfg["post_id"] = post_id
+        cfg["note"] = req.note
+        cfg.setdefault("post", {})
+        staging_dir.parent.mkdir(parents=True, exist_ok=True)
+        staging_dir.mkdir(parents=False, exist_ok=False)
+        post_config = staging_dir / f"{post_id}_config.json"
+        post_spec = staging_dir / f"{post_id}_spec.json"
+        atomic_write_json(post_config, cfg)
+        shutil.copy2(post_spec_source, post_spec)
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        _release_post_reservation(reservation, job_id)
+        raise
+
+    def cleanup_post_job() -> None:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        _release_post_reservation(reservation, job_id)
+
+    expected_frames = _main_primary_frame_count(main_motion)
+    cmd = [
+        sys.executable, "-u", "-m", "server.retarget.post_retarget",
+        str(post_config), str(main_motion), str(main_target), str(post_spec),
+    ]
+    _register_job(job_id, {
+        "job_id": job_id,
+        "run_id": req.run_id,
+        "main_id": req.main_id,
+        "post_id": post_id,
+        "stage": "post",
+        "status": "queued",
+        "progress": 0.0,
+        "processed": 0,
+        "total": expected_frames,
+        "source_frame": None,
+        "message": f"0 / {expected_frames} frames",
+        "overwritten": overwrite,
+        "backend": "local_python",
+        "submitted_at": _utc_now(),
+        "started_at": None,
+        "finished_at": None,
+    })
+    thread = threading.Thread(
+        target=_run_job,
+        args=(job_id, post_id, final_dir, cmd, None, overwrite),
+        kwargs={
+            "finalize": lambda: _publish_post_artifact_set(
+                staging_dir, final_dir, post_id
+            ),
+            "cleanup": cleanup_post_job,
+        },
+        daemon=True,
+    )
+    try:
+        thread.start()
+    except Exception:
+        cleanup_post_job()
+        with JOBS_LOCK:
+            JOBS.pop(job_id, None)
+            JOB_CANCEL_EVENTS.pop(job_id, None)
+            (CLOUD_JOB_ROOT / f"{job_id}.json").unlink(missing_ok=True)
+        raise
+    return JOBS[job_id]
+
 
 @router.get("/job/{job_id}")
 def get_retarget_job(job_id: str):

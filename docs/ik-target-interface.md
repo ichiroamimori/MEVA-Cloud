@@ -4,7 +4,7 @@
 
 This document fixes the compatibility boundary between target-generation modules and the IK runtime in MEVA Cloud.
 
-The immediate implementation target is Main IK Foot support-point position control.  The same interface is intended to be extended to Hand and other body-point position targets later, without creating a separate IK solver for each feature.
+The interface is used by Main IK Foot support-point position control and by Post body-point corrections such as clap targets.  Hand and other position targets MUST use the same Common IK body-point task rather than creating a feature-specific solver.
 
 ## Architecture
 
@@ -12,22 +12,22 @@ Primary and Main remain separate processing stages because their **target-genera
 
 The IK calculation itself MUST use the common solver path.
 
-For Main, the solver-facing boundary is:
+For Main and Post, the solver-facing boundary is:
 
 ```text
-Main preprocessing / target generators
+stage preprocessing / target generators
         |
         v
-main_target.npz  +  existing Retargeting Config from the UI
+target.npz  +  Retargeting Config snapshot
         |
         v
-Main IK preparation
+Common IK preparation
         |
         v
 Common Mink IK solver
 ```
 
-`main_target.npz` MUST contain all per-frame numeric values required to build the Main IK tasks, including `initial_qpos`.  Main IK preparation MUST NOT reopen Primary motion merely to reconstruct solver targets or initial qpos.
+Each solver-facing target NPZ MUST contain all per-frame numeric values required to build its IK tasks, including `initial_qpos`.  Main IK preparation MUST NOT reopen Primary motion merely to reconstruct solver targets or initial qpos.  Post builds a new target snapshot from the completed Main result before invoking the same Common IK preparation.
 
 Robot MJCF, Manifest, Offset assets, and other fixed Robot metadata are resolved through the existing Config/Robot registry.  They are not duplicated as per-frame target data.
 
@@ -202,7 +202,7 @@ Hand target generator -----+--> target assembler --> target.npz
 Other generator -----------/
 ```
 
-The current Phase-1 Main consumer accepts the eight manifest-defined Foot support points.  Adding Hand targets requires extending the Config-to-weight resolution for additional `(body, point)` targets; it MUST NOT be implemented by inventing a Hand-specific IK solver.
+The Main consumer uses the eight manifest-defined Foot support points.  Post may append Link origins or named GEOM origins as additional `(body, point)` targets through generic Config weight rows.  Hand/contact behavior MUST NOT be implemented by inventing a Hand- or Clap-specific IK solver.
 
 ## Compatibility rules
 
@@ -218,3 +218,31 @@ The following are interface rules, not implementation suggestions:
 - Main preprocessing MAY depend on Primary/GCP/fitting; Main IK preparation MUST consume the completed target artifact instead of recomputing those targets.
 - Existing target/config field meanings MUST NOT be renamed or reinterpreted without updating this document and defining compatibility behavior first.
 - G1 and K1 regression checks are required when this contract or its consumers change.
+
+## Generic Config weights and Post
+
+Common IK may consume position targets beyond the eight Foot support points.  The existing Main Foot UI weights remain authoritative for those eight manifest-defined Foot keys.
+
+Common IK internally accepts point-resolved Config rows such as:
+
+```json
+"position_target_weights": [
+  {"body":"left_wrist_yaw_link", "point":"origin", "x":1.0, "y":1.0, "z":1.0}
+]
+```
+
+These rows are a solver-facing runtime representation.  A target generator may expose a more semantic stage Config and resolve it to body/point rows only when the concrete target points are known.
+
+The current Post relative-contact UI owns:
+
+```json
+"post": {
+  "position_weight_xyz": [100.0, 100.0, 100.0]
+}
+```
+
+The default is `100` on each axis. At Post execution this is resolved for the `first`/`second` contact points selected by `post.json`. `post.json` MUST NOT carry IK weights.
+
+Every canonical `(body, point)` in a target NPZ MUST resolve to exactly one XYZ weight source.  A target with no weight definition is an error rather than an implicit zero-weight target.
+
+Post relative-contact generation is specified separately in `docs/post-relative-contact.md`.  It appends ordinary canonical body-point targets and MUST use the same `BodyPointPositionTask` as Foot targets.  Clap-specific behavior belongs in the Post target generator, not in Common IK.

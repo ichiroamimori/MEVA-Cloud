@@ -160,15 +160,16 @@ def launch_registered_robot_viewer(
     robot_id: str,
     capsule_id: str,
     run_id: str,
-    stage: Literal["primary", "main"] = "primary",
+    stage: Literal["primary", "main", "post"] = "primary",
     main_id: str = "legacy",
     user_id: str = "local_user",
+    post_id: str = "new",
 ):
     record = _registered_variant(
         robot_variant, manufacturer=manufacturer, robot_id=robot_id,
     )
     from server.api.retarget_artifact_api import (
-        MAIN_ID_RE, RUN_RE, resolve_main_result_dir, robot_dir,
+        MAIN_ID_RE, RUN_RE, resolve_main_result_dir, resolve_post_result_dir, robot_dir,
     )
     from server.api.capsule_api import CAPSULE_ID_RE
     from server.robot_viewer_launcher import launch_robot_viewer
@@ -178,7 +179,12 @@ def launch_registered_robot_viewer(
     if not RUN_RE.fullmatch(run_id):
         raise HTTPException(status_code=400, detail="Retargeted Data IDを選択してください。")
     run = robot_dir(capsule_id, robot_variant, user_id) / run_id
-    if stage == "main":
+    if stage == "post":
+        result_dir = resolve_post_result_dir(
+            capsule_id, robot_variant, run_id, main_id, post_id, user_id
+        )
+        candidates = (result_dir / f"{post_id}.npz", result_dir / f"{post_id}.pkl")
+    elif stage == "main":
         if main_id == "new":
             raise HTTPException(status_code=400, detail="Main Resultを選択してください。")
         if main_id == "legacy":
@@ -224,9 +230,10 @@ def get_browser_robot_viewer_config(
     robot_id: str,
     capsule_id: str | None = None,
     run_id: str | None = None,
-    stage: Literal["primary", "main"] = "primary",
+    stage: Literal["primary", "main", "post"] = "primary",
     main_id: str = "legacy",
     user_id: str = "local_user",
+    post_id: str = "new",
 ):
     """Describe one registered MJCF and its transitive browser-loadable assets."""
     record = _registered_variant(
@@ -249,12 +256,20 @@ def get_browser_robot_viewer_config(
             not MAIN_ID_RE.fullmatch(main_id) or not main_id.startswith(f"{run_id}-")
         ):
             raise HTTPException(status_code=400, detail="Invalid main_id")
+        if stage == "post":
+            from server.api.retarget_artifact_api import resolve_post_result_dir
+            result_dir = resolve_post_result_dir(
+                capsule_id, robot_variant, run_id, main_id, post_id, user_id
+            )
+            if not (result_dir / f"{post_id}.npz").is_file():
+                raise HTTPException(status_code=404, detail="Completed Post motion not found")
         motion_query = {
             "capsule_id": capsule_id,
             "run_id": run_id,
             "robot_variant": robot_variant,
             "stage": stage,
             "main_id": main_id,
+            "post_id": post_id,
             "user_id": user_id,
         }
     from server.robot_browser_viewer import (

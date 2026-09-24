@@ -231,10 +231,11 @@ def build_retarget_viewer_bytes(
     user_id: str = "local_user",
     stage: str = "primary",
     main_id: str = "legacy",
+    post_id: str = "new",
 ) -> bytes:
     """Build legacy/Main viewer bytes from canonical NPZ or legacy PKL."""
     stage = str(stage).strip().lower()
-    if stage not in {"primary", "main"}:
+    if stage not in {"primary", "main", "post"}:
         raise ValueError(f"Unsupported retarget viewer stage: {stage}")
 
     run_dir = (
@@ -242,14 +243,26 @@ def build_retarget_viewer_bytes(
         / capsule_id / "retarget" / robot_variant / run_id
     )
     file_id = run_id
-    if stage == "main" and main_id != "legacy":
+    if stage in {"main", "post"} and main_id != "legacy":
         preferred = run_dir / main_id
         legacy = run_dir / "main" / main_id
         run_dir = preferred if preferred.exists() or not legacy.exists() else legacy
         file_id = main_id
-    motion_path = run_dir / f"{file_id}_{stage}.npz"
+    if stage == "post":
+        import re
+        if (
+            not re.fullmatch(r"\d{10}-\d{2}", main_id)
+            or not main_id.startswith(f"{run_id}-")
+            or not re.fullmatch(r"\d{10}-\d{2}-P\d{2}", post_id)
+            or not post_id.startswith(f"{main_id}-P")
+        ):
+            raise ValueError("Invalid Post viewer result identity")
+        run_dir = run_dir / post_id
+        file_id = post_id
+    motion_stem = file_id if stage == "post" else f"{file_id}_{stage}"
+    motion_path = run_dir / f"{motion_stem}.npz"
     if not motion_path.exists():
-        legacy_candidates = [run_dir / f"{file_id}_{stage}.pkl"]
+        legacy_candidates = [run_dir / f"{motion_stem}.pkl"]
         if stage == "primary":
             legacy_candidates.append(run_dir / "primary.pkl")
         legacy = next((path for path in legacy_candidates if path.exists()), None)
@@ -261,11 +274,14 @@ def build_retarget_viewer_bytes(
         )
 
     config_path = (
+        run_dir / f"{post_id}_config.json" if stage == "post" else
         run_dir / f"{main_id}_main_config.json"
         if stage == "main" and main_id != "legacy"
         else run_dir / f"{run_id}_primary_config.json"
     )
     if not config_path.exists():
+        if stage == "post":
+            raise FileNotFoundError(f"Post config not found: {config_path}")
         legacy_candidates = (
             (run_dir / "main.json", run_dir / f"{main_id}_main.json")
             if stage == "main" and main_id != "legacy"
@@ -390,8 +406,11 @@ def build_retarget_viewer_bytes(
         .get("offset_quaternion_wxyz", [1.0, 0.0, 0.0, 0.0])
     )
 
+    from .motion_viewer import robot_skeleton_metadata
+
     return _serialize_bin(
         {
+            **robot_skeleton_metadata(cfg, bodies, stage=stage, xml_path=xml_path),
             "kind": "retarget",
             "stage": stage,
             "capsule_id": capsule_id,

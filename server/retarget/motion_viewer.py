@@ -86,6 +86,47 @@ def _motion_limit_severity(values: np.ndarray, limits: np.ndarray) -> np.ndarray
     return np.clip(np.rint(ratio * 191.0), 0.0, 255.0).astype(np.uint8)
 
 
+def robot_skeleton_metadata(config: dict, link_names: list[str], *, stage: str, xml_path: Path) -> dict:
+    """Resolve the manifest drawing definition shared by all Viewer paths."""
+    metadata = {}
+    skeleton = config.get("robot", {}).get("ui", {}).get("skeleton")
+    if isinstance(skeleton, dict) and isinstance(skeleton.get("parts"), list):
+        skeleton = deepcopy(skeleton)
+        terminal_semantics = (
+            config.get("robot", {}).get("retargeting", {}).get("terminal_semantics", {})
+        )
+        for part in skeleton["parts"]:
+            if not isinstance(part, dict) or part.get("pattern") != "semantic_axis":
+                continue
+            semantic = terminal_semantics.get(str(part.get("body") or ""), {})
+            primary = semantic.get("primary") if isinstance(semantic, dict) else None
+            if not isinstance(primary, list) or len(primary) != 3:
+                raise ValueError(
+                    "semantic_axis requires terminal_semantics.primary: "
+                    f"stage={stage}, body={part.get('body')}, model={xml_path}"
+                )
+            part["direction_local"] = [float(value) for value in primary]
+        referenced_bodies = set(skeleton.get("hide_parent_edges", []))
+        for part in skeleton["parts"]:
+            if not isinstance(part, dict):
+                continue
+            if part.get("body"):
+                referenced_bodies.add(str(part["body"]))
+            for anchor in part.get("anchors", []):
+                if isinstance(anchor, dict) and anchor.get("body"):
+                    referenced_bodies.add(str(anchor["body"]))
+        missing_bodies = sorted(referenced_bodies.difference(link_names))
+        if missing_bodies:
+            raise ValueError(
+                "Robot skeleton definition references bodies missing from the compiled "
+                f"model: stage={stage}, bodies={missing_bodies}, model={xml_path}"
+            )
+        # The manifest is the source of truth; each BIN keeps the exact drawing
+        # definition used by this Run so historical artifacts remain reproducible.
+        metadata["robot_skeleton"] = skeleton
+    return metadata
+
+
 def build_motion_viewer_data(
     *, repo_root: Path, config: dict[str, Any], motion: dict[str, Any],
     result: Any, stage: str,
@@ -258,41 +299,7 @@ def build_motion_viewer_data(
         "joint_acceleration_limits_rad_s2": acceleration_limits.tolist(),
         "severity_lut_anchors": [[0,"blue"],[64,"cyan"],[128,"green"],[191,"yellow"],[223,"orange"],[255,"red"]],
     }
-    skeleton = config.get("robot", {}).get("ui", {}).get("skeleton")
-    if isinstance(skeleton, dict) and isinstance(skeleton.get("parts"), list):
-        skeleton = deepcopy(skeleton)
-        terminal_semantics = (
-            config.get("robot", {}).get("retargeting", {}).get("terminal_semantics", {})
-        )
-        for part in skeleton["parts"]:
-            if not isinstance(part, dict) or part.get("pattern") != "semantic_axis":
-                continue
-            semantic = terminal_semantics.get(str(part.get("body") or ""), {})
-            primary = semantic.get("primary") if isinstance(semantic, dict) else None
-            if not isinstance(primary, list) or len(primary) != 3:
-                raise ValueError(
-                    "semantic_axis requires terminal_semantics.primary: "
-                    f"stage={stage}, body={part.get('body')}, model={xml_path}"
-                )
-            part["direction_local"] = [float(value) for value in primary]
-        referenced_bodies = set(skeleton.get("hide_parent_edges", []))
-        for part in skeleton["parts"]:
-            if not isinstance(part, dict):
-                continue
-            if part.get("body"):
-                referenced_bodies.add(str(part["body"]))
-            for anchor in part.get("anchors", []):
-                if isinstance(anchor, dict) and anchor.get("body"):
-                    referenced_bodies.add(str(anchor["body"]))
-        missing_bodies = sorted(referenced_bodies.difference(link_names))
-        if missing_bodies:
-            raise ValueError(
-                "Robot skeleton definition references bodies missing from the compiled "
-                f"model: stage={stage}, bodies={missing_bodies}, model={xml_path}"
-            )
-        # The manifest is the source of truth; each BIN keeps the exact drawing
-        # definition used by this Run so historical artifacts remain reproducible.
-        metadata["robot_skeleton"] = skeleton
+    metadata.update(robot_skeleton_metadata(config, link_names, stage=stage, xml_path=xml_path))
     if support_definition is not None:
         metadata["foot_support_points"] = support_point_metadata(
             support_definition

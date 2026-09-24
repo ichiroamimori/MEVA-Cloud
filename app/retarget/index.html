@@ -1308,8 +1308,24 @@ input[type="checkbox"]{
 
 /* ===== Unified Primary/Main setting rows ===== */
 #tab-mapping .ik-condition-grid,
-#tab-primary .ik-condition-grid{
+#tab-primary .ik-condition-grid,
+#tab-modify-z .ik-condition-grid{
   grid-template-columns:minmax(0,1fr) !important;
+}
+/* Keep stage identities in the same six slots on every stage. */
+#tab-mapping .summary,#tab-primary .summary,#tab-modify-z .summary{
+  grid-template-columns:repeat(6,minmax(0,1fr));
+}
+.summary .card{min-width:0}
+.summary .card .v{overflow-wrap:anywhere}
+.summary .card select{max-width:100%;min-width:0}
+.summary .stage-unavailable{background:#edf0f3;color:#8a96a3}
+.summary .stage-unavailable select{background:#e3e7ec;color:#8a96a3;cursor:not-allowed}
+@media(max-width:1050px){
+  #tab-mapping .summary,#tab-primary .summary,#tab-modify-z .summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:620px){
+  #tab-mapping .summary,#tab-primary .summary,#tab-modify-z .summary{grid-template-columns:1fr}
 }
 .ik-card{
   padding:10px 14px !important;
@@ -1498,9 +1514,9 @@ input[type="checkbox"]{
 
   <div class="stage-bar">
     <nav class="stage-tabs" aria-label="Retargeting stages">
-      <button class="stage-tab active" type="button" data-tab="mapping">Setting <span class="tab-state">Current</span></button>
+      <button class="stage-tab active" type="button" data-tab="mapping">Primary <span class="tab-state">Current</span></button>
       <button class="stage-tab" type="button" data-tab="primary">Main <span class="tab-state">Next</span></button>
-      <button class="stage-tab" type="button" data-tab="modify-z">Contact Refinement <span class="tab-state">Review</span></button>
+      <button class="stage-tab" type="button" data-tab="modify-z">Post <span class="tab-state">Next</span></button>
       <button class="stage-tab" type="button" data-tab="translate">Translate <span class="tab-state">Later</span></button>
     </nav>
     <button class="btn" id="robotViewerBtn" type="button" title="選択中のRetargeting結果をBrowser Robot Viewerで開く">VIEWER</button>
@@ -1514,7 +1530,7 @@ input[type="checkbox"]{
     <div class="card"><div class="k">Source</div><div class="v">MEVA / 18 segments</div></div>
     <div class="card"><div class="k">Target Robot</div><div class="v"><select id="targetRobotSelect" class="retargeted-data-select target-robot-select" aria-label="Target Robot"></select></div></div>
     <div class="card">
-      <div class="k">Retargeted Data ID</div>
+      <div class="k">Primary Data ID</div>
       <div class="v">
         <select id="retargetedDataSelect" class="retargeted-data-select">
           <option value="new">New</option>
@@ -1522,6 +1538,8 @@ input[type="checkbox"]{
 
       </div>
     </div>
+    <div class="card stage-unavailable"><div class="k">Main Result ID</div><div class="v"><select class="retargeted-data-select" aria-label="Main Result ID (unavailable in Primary)" disabled><option>—</option></select></div></div>
+    <div class="card stage-unavailable"><div class="k">Post Result ID</div><div class="v"><select class="retargeted-data-select" aria-label="Post Result ID (unavailable in Primary)" disabled><option>—</option></select></div></div>
   </div>
 
   <div class="layout">
@@ -1972,6 +1990,7 @@ input[type="checkbox"]{
           <select id="mainResultSelect" class="retargeted-data-select"></select>
         </div>
       </div>
+      <div class="card stage-unavailable"><div class="k">Post Result ID</div><div class="v"><select class="retargeted-data-select" aria-label="Post Result ID (unavailable in Main)" disabled><option>—</option></select></div></div>
     </div>
 
     <div class="layout">
@@ -2132,12 +2151,206 @@ input[type="checkbox"]{
   </div>
 
   <div class="tab-page" id="tab-modify-z">
-    <section class="placeholder-panel">
-      <div class="k">Provisional stage</div>
-      <h2 style="margin:5px 0 6px">Contact Refinement</h2>
-      <div class="api-note">Main後のFoot contactと床干渉を確認する工程です。今回、補正アルゴリズムは追加していません。Foot GEOMの状態はResult ViewerのValidation VIEWで確認できます。</div>
-      <button class="btn primary" type="button" id="contactRefinementViewBtn">VIEW MAIN CONTACT STATUS</button>
-    </section>
+    <div class="summary">
+      <div class="card"><div class="k">Capsule</div><div class="v" id="postCapsuleSummary">—</div><div class="frame-count" id="postFrameCount">—</div></div>
+      <div class="card"><div class="k">Source</div><div class="v">MEVA / 18 segments</div></div>
+      <div class="card"><div class="k">Target Robot</div><div class="v" id="postTargetRobotSummary">—</div></div>
+      <div class="card">
+        <div class="k">Primary Data ID</div>
+        <div class="v">
+          <select id="postRetargetedDataSelect" class="retargeted-data-select"></select>
+        </div>
+      </div>
+      <div class="card">
+        <div class="k">Main Result ID</div>
+        <div class="v">
+          <select id="postMainResultSelect" class="retargeted-data-select"></select>
+        </div>
+      </div>
+      <div class="card">
+        <div class="k">Post Result ID</div>
+        <div class="v">
+          <select id="postResultSelect" class="retargeted-data-select"><option value="new">New</option></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <section class="panel mapping-panel">
+        <div class="operation-panel">
+          <div class="operation-left">
+            <div>
+              <div class="config-label-row">
+                <label for="postConfigName">Config name</label>
+                <span class="config-dirty-indicator" id="postConfigDirtyIndicator" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
+              </div>
+              <select class="config-name" id="postConfigName" aria-label="Main config name"></select>
+            </div>
+            <button class="btn" type="button" id="postResetBtn">Reset</button>
+            <button class="btn primary" type="button" id="postChangeDefaultBtn">SAVE CONFIG</button>
+          </div>
+          <div class="retarget-actions">
+            <div class="frame-range-control">
+              <label for="postStartFrame">START FRAME</label>
+              <input id="postStartFrame" type="number" readonly>
+            </div>
+            <div class="frame-range-control">
+              <label for="postEndFrame">END FRAME</label>
+              <input id="postEndFrame" type="number" readonly>
+            </div>
+            <div class="frame-range-control">
+              <label for="postSamplingRate">SAMPLING RATE (fps)</label>
+              <input id="postSamplingRate" type="number" readonly disabled>
+            </div>
+            <div class="run-action-block">
+              <div class="run-status-row"><div class="run-status" id="postRunStatus">Main結果を選択してください。</div><button class="run-cancel" id="postCancelBtn" type="button" hidden>[ESC] Cancel</button></div>
+              <button class="btn retarget-now" id="postRetargetBtn" type="button" disabled>RETARGET NOW</button>
+            </div>
+          </div>
+        </div>
+        <div class="run-note-row">
+          <label for="postRunNote">Note</label>
+          <textarea id="postRunNote" maxlength="2000" placeholder="Post result note"></textarea>
+        </div>
+        <div class="config-metadata-row" id="postConfigMetadata"></div>
+
+        <div class="section-title" style="margin-top:18px">Ground Contact Setting</div>
+        <div class="ik-condition-wrap">
+          <div class="ik-condition-grid">
+            <div class="ik-card" style="grid-column:1 / -1">
+              <div class="ik-one-line main-ground-estimation-row">
+                <div class="ik-title-line"><div class="ik-card-title">Foot-to-ground offset</div></div>
+                <div class="ik-flex-spacer"></div>
+                <div class="setting-control"><label for="postMevaFootGroundOffset">MEVA (m)</label><input id="postMevaFootGroundOffset" type="number" disabled></div>
+                <div class="setting-control"><label for="postRobotFootGroundOffset">Robot (m)</label><input id="postRobotFootGroundOffset" type="number" disabled></div>
+              </div>
+            </div>
+            <div class="ik-card" style="grid-column:1 / -1">
+              <div class="ik-one-line main-ground-estimation-row">
+                <div class="ik-title-line"><div class="ik-card-title">Ground contact probability</div></div>
+                <div class="ik-flex-spacer"></div>
+                <div class="setting-control">
+                  <label for="postGcpSmoothingMs">Average time (ms)</label>
+                  <input id="postGcpSmoothingMs" type="number" min="0" step="10" value="150">
+                </div>
+                <div class="setting-control">
+                  <label for="postGcpMinOffset">Min offset</label>
+                  <input id="postGcpMinOffset" type="number" min="0" max="1" step="0.01" value="0.2">
+                </div>
+                <div class="setting-control">
+                  <label for="postGcpMaxOffset">Max offset</label>
+                  <input id="postGcpMaxOffset" type="number" min="0" max="1" step="0.01" value="0.99">
+                </div>
+                <div class="setting-control">
+                  <label for="postGcpPowerNumber">Power number</label>
+                  <input id="postGcpPowerNumber" type="number" min="0.1" step="0.1" value="2">
+                </div>
+              </div>
+            </div>
+            <div class="ik-card" style="grid-column:1 / -1">
+              <div class="ik-one-line main-ground-estimation-row">
+                <div class="ik-title-line"><div class="ik-card-title">Flying / Support State</div></div>
+                <div class="ik-flex-spacer"></div>
+                <div class="setting-control">
+                  <label for="postFlyingMinPercent">Flying min (%)</label>
+                  <input id="postFlyingMinPercent" type="number" min="0" max="100" step="0.1" value="0">
+                </div>
+                <div class="setting-control">
+                  <label for="postFlyingMaxPercent">Flying max (%)</label>
+                  <input id="postFlyingMaxPercent" type="number" min="0" max="100" step="0.1" value="0">
+                </div>
+              </div>
+            </div>
+            <div class="ik-card" style="grid-column:1 / -1">
+              <div class="ik-one-line main-ground-estimation-row">
+                <div class="ik-title-line"><div class="ik-card-title">Ground contact height correction</div></div>
+                <div class="ik-flex-spacer"></div>
+                <div class="setting-control">
+                  <label for="postFullCorrectionHeight">Full correction height (m)</label>
+                  <input id="postFullCorrectionHeight" type="number" min="0" step="0.001" value="0.02">
+                </div>
+                <div class="setting-control">
+                  <label for="postNoCorrectionHeight">No correction height (m)</label>
+                  <input id="postNoCorrectionHeight" type="number" min="0" step="0.001" value="0.04">
+                </div>
+              </div>
+            </div>
+            <div class="ik-card" style="grid-column:1 / -1">
+              <div class="ik-one-line main-ground-estimation-row">
+                <div class="ik-title-line">
+                  <div class="ik-card-title">Global contact anchoring</div>
+                  <span class="info-mark" tabindex="0">?
+                    <span class="info-pop">Main IK後の姿勢を変えず、接地中のFoot contact GEOMをWorld XYへ固定します。変更するのはroot World X/Yだけです。</span>
+                  </span>
+                  <div class="inline-enabled">
+                    <input id="postGlobalContactAnchoringEnabled" type="checkbox" checked>
+                    <label for="postGlobalContactAnchoringEnabled">Enabled</label>
+                  </div>
+                </div>
+                <div class="ik-flex-spacer"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:18px">Post Position Target</div>
+        <div class="ik-condition-wrap">
+          <div class="ik-condition-grid">
+            <div class="ik-card" style="grid-column:1 / -1">
+              <div class="ik-one-line main-ground-estimation-row">
+                <div class="ik-title-line">
+                  <div class="ik-card-title">Relative contact position weight</div>
+                  <span class="info-mark" tabindex="0">?
+                    <span class="info-pop">main result folder の post.json から生成される左右のPosition Targetに適用するXYZ weightです。</span>
+                  </span>
+                </div>
+                <div class="ik-flex-spacer"></div>
+                <div class="setting-control"><label for="postPositionWeightX">X</label><input id="postPositionWeightX" type="number" min="0" step="0.01" value="100.00"></div>
+                <div class="setting-control"><label for="postPositionWeightY">Y</label><input id="postPositionWeightY" type="number" min="0" step="0.01" value="100.00"></div>
+                <div class="setting-control"><label for="postPositionWeightZ">Z</label><input id="postPositionWeightZ" type="number" min="0" step="0.01" value="100.00"></div>
+                <div class="setting-control"><label>Target spec</label><input id="postJsonStatus" type="text" value="post.json" readonly></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="postInheritedSnapshot" class="main-inherited-snapshot"></div>
+
+        <div class="footer retarget-footer">
+          <div class="bottom-operation-panel">
+            <div class="operation-left">
+              <div>
+                <div class="config-label-row">
+                  <label for="postConfigNameBottom">Config name</label>
+                  <span class="config-dirty-indicator" id="postConfigDirtyIndicatorBottom" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
+                </div>
+                <select class="config-name" id="postConfigNameBottom" aria-label="Main config name"></select>
+              </div>
+              <button class="btn" type="button" id="postResetBottomBtn">Reset</button>
+              <button class="btn primary" type="button" id="postChangeDefaultBottomBtn">SAVE CONFIG</button>
+            </div>
+            <div class="retarget-actions">
+              <div class="frame-range-control">
+                <label for="postStartFrameBottom">Start Frame</label>
+                <input id="postStartFrameBottom" type="number" readonly>
+              </div>
+              <div class="frame-range-control">
+                <label for="postEndFrameBottom">End Frame</label>
+                <input id="postEndFrameBottom" type="number" readonly>
+              </div>
+              <div class="frame-range-control">
+                <label for="postSamplingRateBottom">Sampling Rate (fps)</label>
+                <input id="postSamplingRateBottom" type="number" readonly disabled>
+              </div>
+              <div class="run-action-block">
+                <div class="run-status-row"><div class="run-status" id="postRunStatusBottom">Main結果を選択してください。</div><button class="run-cancel" id="postCancelBottomBtn" type="button" hidden>[ESC] Cancel</button></div>
+                <button class="btn retarget-now" id="postRetargetBottomBtn" type="button" disabled>RETARGET NOW</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 
   <div class="tab-page" id="tab-translate">
@@ -2342,7 +2555,7 @@ input[type="checkbox"]{
     </div>
   </div>
 </div>
-<script src="../assets/js/robot-viewer.js"></script>
+<script src="../assets/js/robot-viewer.js?v=post-viewer-2"></script>
 <script>
 (() => {
   const userMenuWrap = document.getElementById("userMenuWrap");
@@ -2467,14 +2680,25 @@ input[type="checkbox"]{
       let runId = retargetedDataSelect?.value || "new";
       let stage = "primary";
       let mainId = "legacy";
+      let postId = "new";
       if(inViewData && rvData){
         runId = rvData.runId;
         mainId = rvData.mainId || "legacy";
+        postId = rvData.postId || "new";
         const selectedA = rvStageA?.value;
         const selectedB = rvStageB?.value;
-        stage = selectedA === "main" || selectedA === "primary"
+        stage = ["post", "main", "primary"].includes(selectedA)
           ? selectedA
-          : (selectedB === "main" ? "main" : "primary");
+          : (["post", "main", "primary"].includes(selectedB) ? selectedB : "primary");
+      }else if(activeStage === "modify-z"){
+        runId = postRetargetedDataSelect?.value || "new";
+        mainId = postMainResultSelect?.value || "new";
+        postId = postResultSelect?.value || "new";
+        if(postId === "new"){
+          document.getElementById(statusId).textContent = "作成済みのPost Result IDを選択してください。";
+          return;
+        }
+        stage = "post";
       }else if(activeStage === "primary" && mainRetargetedDataSelect?.value){
         runId = mainRetargetedDataSelect.value;
         mainId = mainResultSelect?.value || "new";
@@ -2484,7 +2708,7 @@ input[type="checkbox"]{
         manufacturer_id: option?.dataset.manufacturerId,
         robot_id: option?.dataset.robotId,
         variant: {id: option?.dataset.variantId},
-      }, {capsule_id:capsuleId, run_id:runId, stage, main_id:mainId},
+      }, {capsule_id:capsuleId, run_id:runId, stage, main_id:mainId, post_id:postId},
       event.currentTarget, document.getElementById(statusId));
     });
   }
@@ -2575,6 +2799,50 @@ input[type="checkbox"]{
   const mainConfigMetadata = document.getElementById("mainConfigMetadata");
   const mainRetargetedDataSelect = document.getElementById("mainRetargetedDataSelect");
   const mainResultSelect = document.getElementById("mainResultSelect");
+  const postCapsuleSummary = document.getElementById("postCapsuleSummary");
+  const postFrameCount = document.getElementById("postFrameCount");
+  const postTargetRobotSummary = document.getElementById("postTargetRobotSummary");
+  const postRetargetedDataSelect = document.getElementById("postRetargetedDataSelect");
+  const postMainResultSelect = document.getElementById("postMainResultSelect");
+  const postResultSelect = document.getElementById("postResultSelect");
+  const postConfigName = document.getElementById("postConfigName");
+  const postConfigNameBottom = document.getElementById("postConfigNameBottom");
+  const postConfigDirtyIndicator = document.getElementById("postConfigDirtyIndicator");
+  const postConfigDirtyIndicatorBottom = document.getElementById("postConfigDirtyIndicatorBottom");
+  const postResetBtn = document.getElementById("postResetBtn");
+  const postResetBottomBtn = document.getElementById("postResetBottomBtn");
+  const postChangeDefaultBtn = document.getElementById("postChangeDefaultBtn");
+  const postChangeDefaultBottomBtn = document.getElementById("postChangeDefaultBottomBtn");
+  const postRunNote = document.getElementById("postRunNote");
+  const postConfigMetadata = document.getElementById("postConfigMetadata");
+  const postStartFrame = document.getElementById("postStartFrame");
+  const postEndFrame = document.getElementById("postEndFrame");
+  const postSamplingRate = document.getElementById("postSamplingRate");
+  const postStartFrameBottom = document.getElementById("postStartFrameBottom");
+  const postEndFrameBottom = document.getElementById("postEndFrameBottom");
+  const postSamplingRateBottom = document.getElementById("postSamplingRateBottom");
+  const postGcpSmoothingMs = document.getElementById("postGcpSmoothingMs");
+  const postGcpMinOffset = document.getElementById("postGcpMinOffset");
+  const postGcpMaxOffset = document.getElementById("postGcpMaxOffset");
+  const postGcpPowerNumber = document.getElementById("postGcpPowerNumber");
+  const postFlyingMinPercent = document.getElementById("postFlyingMinPercent");
+  const postFlyingMaxPercent = document.getElementById("postFlyingMaxPercent");
+  const postFullCorrectionHeight = document.getElementById("postFullCorrectionHeight");
+  const postNoCorrectionHeight = document.getElementById("postNoCorrectionHeight");
+  const postGlobalContactAnchoringEnabled = document.getElementById("postGlobalContactAnchoringEnabled");
+  const postMevaFootGroundOffset = document.getElementById("postMevaFootGroundOffset");
+  const postRobotFootGroundOffset = document.getElementById("postRobotFootGroundOffset");
+  const postPositionWeightX = document.getElementById("postPositionWeightX");
+  const postPositionWeightY = document.getElementById("postPositionWeightY");
+  const postPositionWeightZ = document.getElementById("postPositionWeightZ");
+  const postJsonStatus = document.getElementById("postJsonStatus");
+  const postInheritedSnapshot = document.getElementById("postInheritedSnapshot");
+  const postRunStatus = document.getElementById("postRunStatus");
+  const postRunStatusBottom = document.getElementById("postRunStatusBottom");
+  const postRetargetBtn = document.getElementById("postRetargetBtn");
+  const postRetargetBottomBtn = document.getElementById("postRetargetBottomBtn");
+  const postCancelBtn = document.getElementById("postCancelBtn");
+  const postCancelBottomBtn = document.getElementById("postCancelBottomBtn");
   let selectedSettingRunStage = {primaryDone:false, mainDone:false, mainCsvExists:false};
   let selectedMainRunStage = {primaryDone:false, mainDone:false, mainCsvExists:false};
   let mainLoadedConfig = null;
@@ -2585,6 +2853,14 @@ input[type="checkbox"]{
   let loadedMainRunId = null;
   let loadedMainResultId = "new";
   let mainSoleGeoms = {left:[], right:[]};
+  let selectedPostRunStage = {mainDone:false, postDone:false, postJsonExists:false};
+  let postLoadedConfig = null;
+  let postWorkingConfig = null;
+  let postBaselineConfigSignature = "";
+  let loadedPostRunId = null;
+  let loadedPostMainId = null;
+  let loadedPostResultId = "new";
+  let postSoleGeoms = {left:[], right:[]};
 
   function deepClone(x){ return JSON.parse(JSON.stringify(x)); }
 
@@ -2592,7 +2868,7 @@ input[type="checkbox"]{
     const shared = deepClone(cfg || {});
     for(const key of [
       "capsule_id", "source", "frame_range", "sampling", "offsets",
-      "config_name", "name", "primary_run_id", "main_id",
+      "config_name", "name", "primary_run_id", "main_id", "post_id",
       "artifact_generation_id", "main_runtime_context", "note",
       "primary_motion_file", "primary_target_npz", "main_target_npz",
       "primary_post_csv", "main_input_csv", "main_calibration", "main_target_analysis"
@@ -3928,12 +4204,15 @@ input[type="checkbox"]{
     lockedControlStates = null;
     updateStageUi();
     updateMainStageUi();
+    updatePostStageUi();
   }
 
   function setCancelControls(stage, visible, cancelling=false){
-    const controls = stage === "main"
-      ? [mainCancelBtn, mainCancelBottomBtn]
-      : [primaryCancelBtn, primaryCancelBottomBtn];
+    const controls = stage === "post"
+      ? [postCancelBtn, postCancelBottomBtn]
+      : (stage === "main"
+        ? [mainCancelBtn, mainCancelBottomBtn]
+        : [primaryCancelBtn, primaryCancelBottomBtn]);
     for(const control of controls){
       if(!control) continue;
       control.hidden = !visible;
@@ -3947,9 +4226,11 @@ input[type="checkbox"]{
     if(!active || active.cancelRequested) return;
     active.cancelRequested = true;
     setCancelControls(active.stage, true, true);
-    const buttons = active.stage === "main"
-      ? [mainRetargetBtn, mainRetargetBottomBtn]
-      : [retargetNowBtn, retargetNowBottomBtn];
+    const buttons = active.stage === "post"
+      ? [postRetargetBtn, postRetargetBottomBtn]
+      : (active.stage === "main"
+        ? [mainRetargetBtn, mainRetargetBottomBtn]
+        : [retargetNowBtn, retargetNowBottomBtn]);
     buttons.forEach(button => { if(button) button.textContent = "CANCELLING..."; });
     try{
       const response = await fetch(`/api/retarget/job/${encodeURIComponent(active.jobId)}/cancel`, {method:"POST"});
@@ -3962,7 +4243,7 @@ input[type="checkbox"]{
     }
   }
 
-  for(const button of [primaryCancelBtn, primaryCancelBottomBtn, mainCancelBtn, mainCancelBottomBtn]){
+  for(const button of [primaryCancelBtn, primaryCancelBottomBtn, mainCancelBtn, mainCancelBottomBtn, postCancelBtn, postCancelBottomBtn]){
     button?.addEventListener("click", cancelActiveRetarget);
   }
   document.addEventListener("keydown", event => {
@@ -4494,6 +4775,689 @@ input[type="checkbox"]{
       if(!btn || btn.classList.contains("running")) continue;
       btn.disabled = !contextReady || !hasPrimary || legacyReadOnly;
       btn.textContent = buttonLabel;
+    }
+    updatePostStageUi();
+  }
+
+  function copySelectOptions(source, target, preferred=null){
+    if(!source || !target) return;
+    const previous = preferred ?? target.value;
+    target.innerHTML = "";
+    for(const option of source.options){
+      const clone = option.cloneNode(true);
+      target.appendChild(clone);
+    }
+    const available = [...target.options].some(option => option.value === previous);
+    if(available) target.value = previous;
+    else if(target.options.length) target.selectedIndex = 0;
+  }
+
+  function syncPostSelectorsFromMain(){
+    if(postRetargetedDataSelect && mainRetargetedDataSelect){
+      copySelectOptions(mainRetargetedDataSelect, postRetargetedDataSelect, mainRetargetedDataSelect.value);
+      postRetargetedDataSelect.value = mainRetargetedDataSelect.value;
+    }
+    if(postMainResultSelect && mainResultSelect){
+      copySelectOptions(mainResultSelect, postMainResultSelect, mainResultSelect.value);
+      postMainResultSelect.value = mainResultSelect.value;
+    }
+  }
+
+  function syncMainSelectorsFromPost(){
+    if(mainRetargetedDataSelect && postRetargetedDataSelect){
+      mainRetargetedDataSelect.value = postRetargetedDataSelect.value;
+    }
+    if(mainResultSelect && postMainResultSelect){
+      mainResultSelect.value = postMainResultSelect.value;
+    }
+  }
+
+  function syncPostDuplicateOptions(){
+    const selects = [...(postInheritedSnapshot?.querySelectorAll(".segment-select") || [])];
+    const chosen = new Set(selects.map(select => select.value).filter(Boolean));
+    for(const select of selects){
+      const ori = select.closest(".link-row")?.querySelector(".orientation-weight-input");
+      if(ori) ori.disabled = !select.value;
+      for(const option of select.options){
+        if(!option.value) continue;
+        option.disabled = chosen.has(option.value) && option.value !== select.value;
+      }
+      const row = select.closest(".link-row");
+      const axis = row?.querySelector(".axis-mode-check");
+      const axisSupported = row?.dataset.axisAlignmentSupported === "true";
+      if(axis){
+        axis.disabled = !select.value || !axisSupported;
+        if(!axisSupported) axis.checked = false;
+      }
+    }
+  }
+
+  function renderPostInheritedSnapshot(cfg){
+    if(!postInheritedSnapshot) return;
+    const settingPanel = document.querySelector("#tab-mapping .mapping-panel");
+    if(!settingPanel) return;
+
+    postInheritedSnapshot.innerHTML = "";
+    for(const child of settingPanel.children){
+      if(child.classList.contains("operation-panel")) continue;
+      if(child.classList.contains("footer")) continue;
+      const clone = child.cloneNode(true);
+      sanitizeMainSnapshot(clone);
+      populateMainSnapshot(clone, cfg);
+      postInheritedSnapshot.appendChild(clone);
+    }
+    const inheritedGround=postInheritedSnapshot.querySelector(".primary-ground-setting");
+    const mainGroundGrid=document.querySelector("#tab-modify-z > .layout .mapping-panel > .ik-condition-wrap .ik-condition-grid");
+    if(inheritedGround&&mainGroundGrid){
+      mainGroundGrid.querySelector(".inherited-ground-card")?.remove();
+      const groundCard=inheritedGround.querySelector(".ik-card");
+      if(groundCard){groundCard.classList.add("inherited-ground-card");mainGroundGrid.appendChild(groundCard)}
+      const heading=inheritedGround.previousElementSibling;
+      if(heading?.classList.contains("section-title"))heading.remove();
+      inheritedGround.remove();
+    }
+    renderPostSoleTargets(cfg);
+    postInheritedSnapshot.querySelectorAll(".segment-select").forEach(select => {
+      select.disabled = true;
+      select.tabIndex = -1;
+    });
+    syncPostDuplicateOptions();
+    postInheritedSnapshot.querySelectorAll(".segment-select").forEach(select => {
+      select.addEventListener("change", syncPostDuplicateOptions);
+    });
+    postInheritedSnapshot.querySelectorAll(".region-title").forEach(title=>title.addEventListener("click",event=>{
+      const region=title.closest(".region");if(!event.target.closest("label"))setRegionCollapsed(region,!region?.classList.contains("collapsed"));
+    }));
+    postInheritedSnapshot.querySelectorAll(".symmetric-setting input").forEach(input=>input.addEventListener("change",()=>{
+      const region=input.closest(".region");if(region)region.dataset.symmetric=input.checked?"on":"off";
+    }));
+    bindAccelerationControls(
+      postInheritedSnapshot.querySelector('[data-source-id="accelerationLimitEnabled"]'),
+      postInheritedSnapshot.querySelector('[data-source-id="accelerationLimitRadS2"]'),
+      refreshPostChangedState,
+    );
+    installSymmetryListeners(postInheritedSnapshot);
+    const collisionParent=postInheritedSnapshot.querySelector('[data-source-id="selfCollisionEnabled"]');
+    collisionParent?.addEventListener("change",()=>{
+      postInheritedSnapshot.querySelectorAll(".collision-pair-check").forEach(input=>input.checked=collisionParent.checked);
+      updateSelfCollisionParent(postInheritedSnapshot);
+    });
+    postInheritedSnapshot.querySelectorAll(".collision-pair-check").forEach(input=>input.addEventListener("change",()=>updateSelfCollisionParent(postInheritedSnapshot)));
+    bindSelfCollisionAuto(postInheritedSnapshot);
+    postInheritedSnapshot.querySelectorAll("input,select").forEach(control => {
+      if(control.dataset.mainDirtyBound) return;
+      control.dataset.mainDirtyBound = "1";
+      control.addEventListener("input", refreshPostChangedState);
+      control.addEventListener("change", refreshPostChangedState);
+    });
+  }
+
+  function renderPostSoleTargets(cfg){
+    const robotArea = postInheritedSnapshot?.querySelector(".robot-area");
+    if(!robotArea) return;
+    const correction = cfg?.main?.ground_contact_height_correction || {};
+    const configured = correction.sole_position_weights || {};
+    for(const side of ["left", "right"]){
+      const geoms = Array.isArray(postSoleGeoms?.[side]) ? postSoleGeoms[side] : [];
+      if(!geoms.length) continue;
+      const region = document.createElement("div");
+      region.className = "region main-sole-region";
+      region.dataset.side = side;
+      const title = document.createElement("div");
+      title.className = "region-title";
+      title.textContent = `${side.toUpperCase()} FOOT SOLE`;
+      if(side === "left"){
+        const symmetric=document.createElement("label");symmetric.className="symmetric-setting";
+        symmetric.innerHTML='<input type="checkbox" checked> Symmetric setting';title.appendChild(symmetric);
+      }else{
+        setRegionCollapsed(region,true);
+      }
+      region.appendChild(title);
+      geoms.forEach((geom, index) => {
+        const weight = configured?.[side]?.[index] || defaultSoleWeight();
+        const row = document.createElement("div");
+        row.className = "link-row main-sole-row";
+        row.dataset.side = side;
+        row.dataset.geomIndex = String(index);
+        const label = document.createElement("div");
+        label.className = "sole-geom-info";
+        const display=geom.display || geom.name || "";
+        const source=geom.source_geom || geom.body || "Robot Definition";
+        const detail=`${source} · local [${geom.pos || "—"}] m`;
+        const name=document.createElement("span");name.className="sole-geom-name";name.textContent=display;
+        const metadata=document.createElement("small");metadata.textContent=detail;
+        label.append(name,metadata);
+        label.title = display;
+        row.append(label);
+        for(const axis of ["x", "y", "z"]){
+          const cell = document.createElement("div");
+          cell.className = "pos-axis";
+          const input = document.createElement("input");
+          input.type = "number";
+          input.min = "0";
+          input.step = "0.01";
+          input.value = Number(weight?.[axis] ?? defaultSoleWeight()[axis]).toFixed(2);
+          input.addEventListener("blur",()=>formatMappingWeightInput(input));
+          input.dataset.axis = axis;
+          cell.appendChild(input);
+          row.appendChild(cell);
+        }
+        region.appendChild(row);
+      });
+      robotArea.appendChild(region);
+    }
+    const symmetric=robotArea.querySelector('.main-sole-region[data-side="left"] .symmetric-setting input');
+    robotArea.querySelectorAll('.main-sole-region[data-side="left"] [data-axis]').forEach(input=>input.addEventListener("input",()=>{
+      if(!symmetric?.checked)return;
+      const row=input.closest(".main-sole-row");
+      const target=robotArea.querySelector(`.main-sole-region[data-side="right"] .main-sole-row[data-geom-index="${row.dataset.geomIndex}"] [data-axis="${input.dataset.axis}"]`);
+      if(target)target.value=input.value;
+    }));
+  }
+
+  function collectPostSolePositionWeights(){
+    const result = {left:[], right:[]};
+    for(const side of ["left", "right"]){
+      const rows = [...(postInheritedSnapshot?.querySelectorAll(`.main-sole-row[data-side="${side}"]`) || [])];
+      result[side] = rows.map(row => ({
+        x: Number(row.querySelector('[data-axis="x"]')?.value ?? 0),
+        y: Number(row.querySelector('[data-axis="y"]')?.value ?? 0),
+        z: Number(row.querySelector('[data-axis="z"]')?.value ?? 1),
+      }));
+    }
+    return result;
+  }
+
+  function collectPostConfig(){
+    const cfg = deepClone(postWorkingConfig || {});
+    cfg.note = String(postRunNote?.value || "").trim();
+    cfg.name = String(postConfigName?.value || postWorkingConfig?.name || postWorkingConfig?.config_name || "Post Config");
+    cfg.config_name = cfg.name;
+    cfg.retarget_stage = "post";
+    const control = sourceId => postInheritedSnapshot?.querySelector(
+      `[data-source-id="${sourceId}"]`
+    );
+
+    const mappings = [];
+    const seenLinks = new Set();
+    for(const row of (postInheritedSnapshot?.querySelectorAll(".link-row") || [])){
+      if(row.classList.contains("main-sole-row")) continue;
+      const link = row.querySelector(".link-name")?.textContent.trim();
+      const select = row.querySelector(".segment-select");
+      if(!link || !select || !select.value || seenLinks.has(link)) continue;
+      seenLinks.add(link);
+      const orientationWeight = Number(
+        row.querySelector(".orientation-weight-input")?.value ?? 0
+      );
+      if(!Number.isFinite(orientationWeight) || orientationWeight < 0){
+        throw new Error(`Orientation weight must be non-negative: ${link}`);
+      }
+      mappings.push({
+        source_segment: select.value,
+        target_link: link,
+        orientation_weight: orientationWeight,
+        position_weight: 0,
+        orientation_mode: row.querySelector(".axis-mode-check")?.checked
+          ? "axis" : "full",
+      });
+    }
+    cfg.mappings = mappings;
+
+    const temporalCostValue = Number(control("temporalCost")?.value ?? 0.01);
+    if(!Number.isFinite(temporalCostValue) || temporalCostValue < 0){
+      throw new Error("Temporal regularization cost λ must be non-negative.");
+    }
+    cfg.temporal_regularization = {
+      enabled: Boolean(control("temporalEnabled")?.checked),
+      cost: temporalCostValue,
+    };
+
+    const velocityPiValue = Number(control("velocityLimitRadS")?.value ?? 3);
+    if(!Number.isFinite(velocityPiValue) || velocityPiValue < 0){
+      throw new Error("Inter-frame joint velocity limit must be non-negative.");
+    }
+    cfg.interframe_joint_velocity_limit = {
+      ...(cfg.interframe_joint_velocity_limit || {}),
+      enabled: Boolean(control("velocityLimitEnabled")?.checked),
+      default_rad_s: velocityPiValue * Math.PI,
+      overrides: cfg.interframe_joint_velocity_limit?.overrides || {},
+    };
+
+    const zonePercent = Number(control("jointLimitZonePercent")?.value ?? 10);
+    const baseCost = Number(control("jointLimitBaseCost")?.value ?? 0.01);
+    const maxCost = Number(control("jointLimitMaxCost")?.value ?? 0.2);
+    if(!Number.isFinite(zonePercent) || zonePercent < 0 || zonePercent > 50){
+      throw new Error("Joint-limit zone must be between 0 and 50 percent.");
+    }
+    if(!Number.isFinite(baseCost) || baseCost < 0){
+      throw new Error("Joint-limit base cost must be non-negative.");
+    }
+    if(!Number.isFinite(maxCost) || maxCost < baseCost){
+      throw new Error("Joint-limit max cost must be >= base cost.");
+    }
+    cfg.joint_limit_avoidance = {
+      ...(cfg.joint_limit_avoidance || {}),
+      enabled: Boolean(control("jointLimitEnabled")?.checked),
+      enforce_hard_xml_limits: cfg.joint_limit_avoidance?.enforce_hard_xml_limits !== false,
+      default: {
+        ...(cfg.joint_limit_avoidance?.default || {}),
+        limit_zone_percent: zonePercent,
+        base_cost: baseCost,
+        max_cost: maxCost,
+        exponent: Number(cfg.joint_limit_avoidance?.default?.exponent ?? 2),
+      },
+      overrides: cfg.joint_limit_avoidance?.overrides || {},
+    };
+    delete cfg.joint_limit_avoidance.default.start_ratio;
+
+    const directionEnabled = control("pelvisFootDirectionEnabled");
+    cfg.spatial_constraints = cfg.spatial_constraints || {};
+    cfg.spatial_constraints.pelvis_foot_direction = {
+      enabled: Boolean(directionEnabled?.checked ?? true),
+      left_cost: Number(control("pelvisLeftFootDirectionCost")?.value ?? 0.1),
+      right_cost: Number(control("pelvisRightFootDirectionCost")?.value ?? 0.1),
+    };
+    const collisionZone = Number(control("selfCollisionZone")?.value ?? 0.005);
+    const collisionPenetrationScale = Number(control("selfCollisionPenetrationScale")?.value ?? 0.005);
+    const collisionPenetrationGain = Number(control("selfCollisionPenetrationGain")?.value ?? 4);
+    const collisionBase = Number(control("selfCollisionBaseCost")?.value ?? 0.01);
+    const collisionMax = Number(control("selfCollisionMaxCost")?.value ?? 0.2);
+    const collisionTaskGain = Number(control("selfCollisionTaskGain")?.value ?? 0.2);
+    if(!Number.isFinite(collisionZone) || collisionZone <= 0 || !Number.isFinite(collisionPenetrationScale) || collisionPenetrationScale <= 0 || !Number.isFinite(collisionPenetrationGain) || collisionPenetrationGain < 0 || collisionBase < 0 || collisionMax < collisionBase) throw new Error("Invalid Self-collision soft penalty values.");
+    if(!Number.isFinite(collisionTaskGain) || collisionTaskGain <= 0 || collisionTaskGain > 1) throw new Error("Invalid Self-collision Task gain.");
+    const selectedSelfCollisionPairs=[...(postInheritedSnapshot?.querySelectorAll(".collision-pair-check:checked") || [])].map(x=>x.value);
+    cfg.self_collision_avoidance = {
+      enabled: selectedSelfCollisionPairs.length>0,
+      mode: Boolean(control("selfCollisionAuto")?.checked) ? "auto" : "manual",
+      selected_pairs: selectedSelfCollisionPairs,
+      damping: {limit_zone_m:collisionZone,penetration_scale_m:collisionPenetrationScale,penetration_gain:collisionPenetrationGain,base_cost:collisionBase,max_cost:collisionMax,gain:collisionTaskGain},
+    };
+    cfg.interframe_joint_acceleration_limit=collectAccelerationConfig(
+      cfg.interframe_joint_acceleration_limit,
+      control("accelerationLimitEnabled"),
+      control("accelerationLimitRadS2"),
+      control("accelerationWeightAt2x"),
+    );
+
+    const maxIterationsValue = Number(control("maxIterations")?.value ?? 20);
+    const convergenceDeltaValue = Number(
+      control("convergenceJointDeltaDeg")?.value ?? 0.01
+    );
+    const convergenceConsecutiveValue = Number(
+      control("convergenceConsecutiveIterations")?.value ?? 2
+    );
+    if(!Number.isInteger(maxIterationsValue) || maxIterationsValue < 1){
+      throw new Error("Max iterations must be an integer >= 1.");
+    }
+    if(!Number.isFinite(convergenceDeltaValue) || convergenceDeltaValue < 0){
+      throw new Error("Stop Δjoint must be non-negative.");
+    }
+    if(!Number.isInteger(convergenceConsecutiveValue) || convergenceConsecutiveValue < 1){
+      throw new Error("Consecutive iterations must be an integer >= 1.");
+    }
+    cfg.solver = {
+      ...(cfg.solver || {}),
+      max_iterations_per_frame: maxIterationsValue,
+      convergence_joint_delta_deg: convergenceDeltaValue,
+      convergence_consecutive_iterations: convergenceConsecutiveValue,
+    };
+    delete cfg.solver.iterations_per_frame;
+
+    cfg.main = {
+      ...(cfg.main || {}),
+      gcp_smoothing_ms: Number(postGcpSmoothingMs?.value ?? 150),
+      gcp_min_offset: Number(postGcpMinOffset?.value ?? 0.2),
+      gcp_max_offset: Number(postGcpMaxOffset?.value ?? 0.99),
+      gcp_power_number: Number(postGcpPowerNumber?.value ?? 2),
+      flying_min_percent: Number(postFlyingMinPercent?.value ?? 0),
+      flying_max_percent: Number(postFlyingMaxPercent?.value ?? 0),
+      ground_contact_height_correction: {
+        ...(cfg.main?.ground_contact_height_correction || {}),
+        full_correction_height_m: Number(postFullCorrectionHeight?.value ?? 0.02),
+        no_correction_height_m: Number(postNoCorrectionHeight?.value ?? 0.04),
+        sole_position_weights: collectPostSolePositionWeights(),
+      },
+      global_contact_anchoring: {
+        enabled: Boolean(postGlobalContactAnchoringEnabled?.checked),
+      },
+    };
+    delete cfg.main.g1_foot_ground_height_m;
+    delete cfg.main.geom_flatness_threshold_m;
+    delete cfg.main.gcp_contact_threshold;
+    delete cfg.main.robot_foot_ground_height_m;
+    delete cfg.main.gcp_offset;
+    delete cfg.main.gcp_multiplier;
+    const postWeight = [postPositionWeightX, postPositionWeightY, postPositionWeightZ].map((control, index) => {
+      const value = Number(control?.value ?? 100);
+      if(!Number.isFinite(value) || value < 0) throw new Error(`Post Position ${["X","Y","Z"][index]} weightは0以上にしてください。`);
+      return value;
+    });
+    cfg.post = {
+      ...(cfg.post || {}),
+      position_weight_xyz: postWeight,
+    };
+    return cfg;
+  }
+
+  function applyPostConfig(cfg, {updateBaseline=false}={}){
+    postWorkingConfig = deepClone(cfg || {});
+    if(postRunNote) postRunNote.value = String(cfg?.note || "");
+    const configNameValue = String(cfg?.name || cfg?.config_name || "Post Config");
+    for(const select of [postConfigName, postConfigNameBottom]){
+      if(!select) continue;
+      select.innerHTML = "";
+      const option = document.createElement("option");
+      option.value = configNameValue; option.textContent = configNameValue;
+      select.appendChild(option); select.value = configNameValue;
+    }
+    const postWeight = cfg?.post?.position_weight_xyz || [100,100,100];
+    if(postPositionWeightX) postPositionWeightX.value = Number(postWeight[0] ?? 100);
+    if(postPositionWeightY) postPositionWeightY.value = Number(postWeight[1] ?? 100);
+    if(postPositionWeightZ) postPositionWeightZ.value = Number(postWeight[2] ?? 100);
+    const mainCfg = postWorkingConfig.main || {};
+    if(postGcpSmoothingMs) postGcpSmoothingMs.value = Number(mainCfg.gcp_smoothing_ms ?? 150);
+    if(postGcpMinOffset) postGcpMinOffset.value = Number(mainCfg.gcp_min_offset ?? 0.2);
+    if(postGcpMaxOffset) postGcpMaxOffset.value = Number(mainCfg.gcp_max_offset ?? 0.99);
+    if(postGcpPowerNumber) postGcpPowerNumber.value = Number(
+      mainCfg.gcp_power_number ?? 2
+    );
+    if(postFlyingMinPercent) postFlyingMinPercent.value = Number(
+      mainCfg.flying_min_percent ?? 0
+    );
+    if(postFlyingMaxPercent) postFlyingMaxPercent.value = Number(
+      mainCfg.flying_max_percent ?? 0
+    );
+    const correction = mainCfg.ground_contact_height_correction || {};
+    if(postFullCorrectionHeight) postFullCorrectionHeight.value = Number(
+      correction.full_correction_height_m ?? 0.02
+    );
+    if(postNoCorrectionHeight) postNoCorrectionHeight.value = Number(
+      correction.no_correction_height_m ?? 0.04
+    );
+    const anchoring = mainCfg.global_contact_anchoring || {};
+    if(postGlobalContactAnchoringEnabled) postGlobalContactAnchoringEnabled.checked = Boolean(
+      anchoring.enabled ?? true
+    );
+
+    const offsets = postWorkingConfig.foot_to_ground_offset || {};
+    if(postMevaFootGroundOffset) postMevaFootGroundOffset.value = Number(offsets.meva_m ?? 0.030);
+    if(postRobotFootGroundOffset) postRobotFootGroundOffset.value = Number(offsets.robot_m ?? 0.035);
+    for(const el of [postSamplingRate, postSamplingRateBottom]){
+      if(el) el.value = Number(postWorkingConfig.sampling?.rate_fps ?? postWorkingConfig.fps ?? 30);
+    }
+
+    const fr = postWorkingConfig.frame_range || {};
+    const startValue = fr.start ?? 0;
+    const stop = fr.stop;
+    const endValue = stop == null ? (sourceMaxFrame ?? "") : Math.max(0, Number(stop) - 1);
+    for(const el of [postStartFrame, postStartFrameBottom]) if(el) el.value = startValue;
+    for(const el of [postEndFrame, postEndFrameBottom]) if(el) el.value = endValue;
+    refreshSourceSummary();
+    renderPostInheritedSnapshot(postWorkingConfig);
+    if(updateBaseline){
+      postBaselineConfigSignature = configSignature(collectPostConfig());
+    }
+    refreshPostChangedState();
+  }
+
+  function refreshPostChangedState(){
+    if(!postWorkingConfig) return;
+    let dirty = false;
+    try{
+      dirty = Boolean(postBaselineConfigSignature)
+        && configSignature(collectPostConfig()) !== postBaselineConfigSignature;
+    }catch(_error){
+      dirty = true;
+    }
+    for(const indicator of [postConfigDirtyIndicator, postConfigDirtyIndicatorBottom]){
+      if(indicator) indicator.hidden = !dirty;
+    }
+  }
+
+  function updatePostSummary(){
+    if(postCapsuleSummary) postCapsuleSummary.textContent = mainCapsuleSummary?.textContent || capsuleTitle || capsuleId || "—";
+    if(postFrameCount) postFrameCount.textContent = mainFrameCount?.textContent || "—";
+    if(postTargetRobotSummary) postTargetRobotSummary.textContent = mainTargetRobotSummary?.textContent || "—";
+  }
+
+  function updatePostStageUi(){
+    const runId = postRetargetedDataSelect?.value || mainRetargetedDataSelect?.value || "";
+    const mainId = postMainResultSelect?.value || mainResultSelect?.value || "new";
+    const postId = postResultSelect?.value || "new";
+    const hasMain = Boolean(
+      runId && mainId !== "new" && mainId !== "legacy" && selectedPostRunStage.mainDone
+    );
+    const ready = Boolean(contextReady && hasMain && selectedPostRunStage.postJsonExists);
+    const label = !hasMain
+      ? "Main結果を選択してください。"
+      : (!selectedPostRunStage.postJsonExists
+        ? "post.json がMain結果フォルダにありません。"
+        : (selectedPostRunStage.postDone && postId !== "new"
+          ? `Post Done: ${postId}`
+          : `Post Ready: ${mainId} / post.json`));
+    const buttonLabel = selectedPostRunStage.postDone && postId !== "new"
+      ? "RETRY RETARGET" : "RETARGET NOW";
+    for(const status of [postRunStatus, postRunStatusBottom]){
+      if(status) status.textContent = label;
+    }
+    for(const btn of [postRetargetBtn, postRetargetBottomBtn]){
+      if(!btn || btn.classList.contains("running")) continue;
+      btn.disabled = !ready;
+      btn.textContent = buttonLabel;
+    }
+    if(postJsonStatus){
+      postJsonStatus.value = selectedPostRunStage.postJsonExists ? "post.json" : "post.json (not found)";
+    }
+  }
+
+  async function loadPostRetargetedData(){
+    const runId = postRetargetedDataSelect?.value || mainRetargetedDataSelect?.value || "";
+    const mainId = postMainResultSelect?.value || mainResultSelect?.value || "new";
+    const requestedPostId = postResultSelect?.value || "new";
+    updatePostSummary();
+    if(!runId || mainId === "new" || mainId === "legacy"){
+      selectedPostRunStage = {mainDone:false, postDone:false, postJsonExists:false};
+      loadedPostRunId = null;
+      loadedPostMainId = null;
+      loadedPostResultId = "new";
+      if(postResultSelect) postResultSelect.innerHTML = '<option value="new">New</option>';
+      updatePostStageUi();
+      return false;
+    }
+    try{
+      const robotVariant = mainWorkingConfig?.robot?.variant || workingConfig?.robot?.variant || "g1_29dof";
+      const query = new URLSearchParams({
+        capsule_id: capsuleId,
+        run_id: runId,
+        main_id: mainId,
+        post_id: requestedPostId,
+        robot_variant: robotVariant,
+      });
+      const res = await fetch(`/api/retarget/post/config?${query.toString()}`, {cache:"no-store"});
+      const data = await res.json();
+      if(!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+      loadedPostRunId = runId;
+      loadedPostMainId = mainId;
+      loadedPostResultId = data.post_id || requestedPostId;
+      selectedPostRunStage = {
+        mainDone: true,
+        postDone: Boolean(data.post_done),
+        postJsonExists: Boolean(data.post_json_exists),
+      };
+      if(postResultSelect){
+        const previous = loadedPostResultId;
+        postResultSelect.innerHTML = '<option value="new">New</option>';
+        for(const postId of (data.post_ids || [])){
+          const option = document.createElement("option");
+          option.value = postId;
+          option.textContent = postId;
+          postResultSelect.appendChild(option);
+        }
+        postResultSelect.value = [...postResultSelect.options].some(option => option.value === previous)
+          ? previous : "new";
+      }
+      postSoleGeoms = deepClone(mainSoleGeoms || {left:[], right:[]});
+      postLoadedConfig = deepClone(data.config || {});
+      postWorkingConfig = deepClone(data.config || {});
+      applyPostConfig(data.config || {}, {updateBaseline:true});
+      if(postConfigMetadata){
+        postConfigMetadata.textContent = requestedPostId === "new"
+          ? "Post Config · Main snapshot based"
+          : `Post Result snapshot · ${requestedPostId}`;
+      }
+      updatePostSummary();
+      updatePostStageUi();
+      return true;
+    }catch(error){
+      selectedPostRunStage = {mainDone:false, postDone:false, postJsonExists:false};
+      updatePostStageUi();
+      alert("Post設定を読み込めませんでした: " + error.message);
+      return false;
+    }
+  }
+
+  async function savePostDefaultConfig(){
+    const runId = postRetargetedDataSelect?.value || "";
+    const mainId = postMainResultSelect?.value || "new";
+    if(!runId || mainId === "new" || mainId === "legacy"){
+      alert("Post Configを保存するMain結果を選択してください。");
+      return;
+    }
+    try{
+      const cfg = collectPostConfig();
+      const robotVariant = cfg.robot?.variant || "g1_29dof";
+      for(const button of [postChangeDefaultBtn, postChangeDefaultBottomBtn]) if(button) button.disabled = true;
+      const res = await fetch("/api/retarget/post/default", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          capsule_id:capsuleId,
+          run_id:runId,
+          main_id:mainId,
+          robot_variant:robotVariant,
+          config:cfg,
+        }),
+      });
+      const data = await res.json();
+      if(!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+      postLoadedConfig = deepClone(data.config);
+      applyPostConfig(data.config, {updateBaseline:true});
+      if(postConfigMetadata) postConfigMetadata.textContent = "Post Config saved";
+    }catch(error){
+      alert("Post Configを保存できませんでした: " + error.message);
+    }finally{
+      for(const button of [postChangeDefaultBtn, postChangeDefaultBottomBtn]) if(button) button.disabled = false;
+    }
+  }
+
+  async function waitForPostJob(jobId, initialJob){
+    const initialTotal = initialJob?.total ?? null;
+    for(const btn of [postRetargetBtn, postRetargetBottomBtn]){
+      if(!btn) continue;
+      btn.disabled = true;
+      btn.classList.add("running");
+      btn.style.setProperty("--run-progress", "0%");
+      btn.textContent = "RETARGETING 0%";
+    }
+    const initialText = initialTotal == null ? "Preparing..." : `0 / ${initialTotal} frames (0%)`;
+    for(const status of [postRunStatus, postRunStatusBottom]) if(status) status.textContent = initialText;
+    while(true){
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      const res = await fetch(`/api/retarget/job/${encodeURIComponent(jobId)}`);
+      const job = await res.json();
+      if(!res.ok) throw new Error(typeof job.detail === "string" ? job.detail : JSON.stringify(job.detail));
+      const pct = Math.max(0, Math.min(100, Math.round((job.progress || 0) * 100)));
+      for(const btn of [postRetargetBtn, postRetargetBottomBtn]){
+        if(!btn) continue;
+        btn.style.setProperty("--run-progress", `${pct}%`);
+        btn.textContent = activeRetargetJob?.cancelRequested ? "CANCELLING..." : `RETARGETING ${pct}%`;
+      }
+      const statusText = (job.status === "running" || job.status === "queued" || job.status === "cancelling")
+        ? `${job.message || "Running"} (${pct}%)${job.source_frame == null ? "" : ` · frame ${job.source_frame}`}`
+        : (job.message || job.status);
+      for(const status of [postRunStatus, postRunStatusBottom]) if(status) status.textContent = statusText;
+      if(job.status === "done") return job;
+      if(job.status === "cancelled"){
+        const error = new Error("Post Retargeting was cancelled");
+        error.cancelled = true;
+        throw error;
+      }
+      if(job.status === "failed") throw new Error(job.error || "Post retarget failed");
+    }
+  }
+
+  async function runPostRetarget(){
+    if(!contextReady){
+      alert("CapsuleとRobotのContextを読み込んでから実行してください。");
+      return;
+    }
+    const runId = postRetargetedDataSelect?.value || "";
+    const mainId = postMainResultSelect?.value || "new";
+    const postId = postResultSelect?.value || "new";
+    if(!runId || mainId === "new" || mainId === "legacy" || !selectedPostRunStage.mainDone){
+      alert("Postを実行するMain結果を選択してください。");
+      return;
+    }
+    if(!selectedPostRunStage.postJsonExists){
+      alert("選択したMain結果フォルダに post.json を置いてください。");
+      return;
+    }
+    if(postId !== "new" && selectedPostRunStage.postDone){
+      const ok = confirm(`${postId} のPost結果を上書きします。\nよろしいですか？`);
+      if(!ok) return;
+    }
+    try{
+      const cfg = collectPostConfig();
+      const robotVariant = cfg.robot?.variant || "g1_29dof";
+      setRetargetControlsLocked(true);
+      if(viewResultBtn) viewResultBtn.disabled = true;
+      const res = await fetch("/api/retarget/post/run-start", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          capsule_id:capsuleId,
+          robot_variant:robotVariant,
+          run_id:runId,
+          main_id:mainId,
+          post_id:postId,
+          config:cfg,
+          note:cfg.note || "",
+        }),
+      });
+      const data = await res.json();
+      if(!res.ok){
+        const detail = data.detail;
+        throw new Error(typeof detail === "string" ? detail : (detail?.message || JSON.stringify(detail)));
+      }
+      activeRetargetJob = {jobId:data.job_id, stage:"post", cancelRequested:false};
+      setCancelControls("post", true, false);
+      const job = await waitForPostJob(data.job_id, data);
+      if(postResultSelect && job.post_id){
+        if(![...postResultSelect.options].some(option => option.value === job.post_id)){
+          const option = document.createElement("option");
+          option.value = job.post_id;
+          option.textContent = job.post_id;
+          postResultSelect.appendChild(option);
+        }
+        postResultSelect.value = job.post_id;
+      }
+      await loadPostRetargetedData();
+    }catch(error){
+      if(!error.cancelled) alert("Post Retargetingに失敗しました: " + error.message);
+      for(const status of [postRunStatus, postRunStatusBottom]){
+        if(status) status.textContent = error.cancelled ? "Cancelled" : `Failed: ${mainId}`;
+      }
+    }finally{
+      setCancelControls("post", false);
+      activeRetargetJob = null;
+      setRetargetControlsLocked(false);
+      if(viewResultBtn) viewResultBtn.disabled = false;
+      for(const btn of [postRetargetBtn, postRetargetBottomBtn]){
+        if(!btn) continue;
+        btn.classList.remove("running");
+        btn.style.setProperty("--run-progress", "0%");
+      }
+      updatePostStageUi();
     }
   }
 
@@ -5216,6 +6180,37 @@ input[type="checkbox"]{
     control?.addEventListener("change", refreshMainChangedState);
   }
 
+  postRetargetedDataSelect?.addEventListener("change", async () => {
+    syncMainSelectorsFromPost();
+    if(mainResultSelect) mainResultSelect.value = "new";
+    if(postMainResultSelect) postMainResultSelect.value = "new";
+    await loadMainRetargetedData();
+    syncPostSelectorsFromMain();
+    await loadPostRetargetedData();
+  });
+  postMainResultSelect?.addEventListener("change", async () => {
+    syncMainSelectorsFromPost();
+    await loadMainRetargetedData();
+    syncPostSelectorsFromMain();
+    await loadPostRetargetedData();
+  });
+  postResultSelect?.addEventListener("change", loadPostRetargetedData);
+  postResetBtn?.addEventListener("click", () => { if(postLoadedConfig) applyPostConfig(postLoadedConfig); });
+  postResetBottomBtn?.addEventListener("click", () => { if(postLoadedConfig) applyPostConfig(postLoadedConfig); });
+  postChangeDefaultBtn?.addEventListener("click", savePostDefaultConfig);
+  postChangeDefaultBottomBtn?.addEventListener("click", savePostDefaultConfig);
+  postRetargetBtn?.addEventListener("click", runPostRetarget);
+  postRetargetBottomBtn?.addEventListener("click", runPostRetarget);
+  for(const control of [
+    postGcpSmoothingMs, postGcpMinOffset, postGcpMaxOffset, postGcpPowerNumber,
+    postFlyingMinPercent, postFlyingMaxPercent, postFullCorrectionHeight,
+    postNoCorrectionHeight, postGlobalContactAnchoringEnabled,
+    postPositionWeightX, postPositionWeightY, postPositionWeightZ, postRunNote,
+  ]){
+    control?.addEventListener("input", refreshPostChangedState);
+    control?.addEventListener("change", refreshPostChangedState);
+  }
+
   configNameBottom?.addEventListener("change", () => handleConfigSelection(configNameBottom));
   startFrameBottom?.addEventListener("input", () => {
     syncBottomToTop();
@@ -5291,6 +6286,17 @@ input[type="checkbox"]{
         const ok = await loadMainRetargetedData();
         if(!ok) return false;
       }
+    }
+    if(name === "modify-z"){
+      const runId = mainRetargetedDataSelect?.value || "";
+      const mainId = mainResultSelect?.value || "new";
+      if(!runId || mainId === "new" || mainId === "legacy" || !selectedMainRunStage.mainDone){
+        alert("PostはMain Retarget完了後に利用できます。");
+        return false;
+      }
+      syncPostSelectorsFromMain();
+      const ok = await loadPostRetargetedData();
+      if(!ok) return false;
     }
     document.querySelectorAll(".stage-tab").forEach(x => x.classList.toggle("active", x === btn));
     document.querySelectorAll(".tab-page").forEach(page => page.classList.toggle("active", page.id === `tab-${name}`));
@@ -5691,7 +6697,7 @@ input[type="checkbox"]{
     return {frames,columns};
   }
 
-  function validationCacheKey(stage){return `${rvData?.runId||""}:${rvData?.mainId||"legacy"}:${stage}`}
+  function validationCacheKey(stage){return `${rvData?.runId||""}:${rvData?.mainId||"legacy"}:${rvData?.postId||"new"}:${stage}`}
 
   function drawFootGeomValidation(){
     const section=rvValidationData?.foot_geom;if(!section)return;
@@ -5722,6 +6728,8 @@ input[type="checkbox"]{
           severities:Array.from({length:frameCount},(_,frameIndex)=>Number(severity[frameIndex*pairCount+pairIndex]))}))}};
       rvValidationCache.set(cacheKey,rvValidationData);drawPlot();return rvValidationData;
     }
+    // Post currently has no persisted validation CSV; do not show Main diagnostics as Post.
+    if(stage==="post")return null;
     const runId=rvData?.runId||"";if(!runId||runId==="new")return null;
     const query=new URLSearchParams({capsule_id:capsuleId,run_id:runId,stage,main_id:rvData?.mainId||"legacy",robot_variant:rvData?.robotVariant||workingConfig?.robot?.variant||"g1_29dof"});
     try{
@@ -6622,7 +7630,7 @@ input[type="checkbox"]{
   }
 
   function stageLabel(stage){
-    return ({meva:"MEVA",primary:"Primary",main:"Main"})[stage] || stage || "—";
+    return ({meva:"MEVA",primary:"Primary",main:"Main",post:"Post"})[stage] || stage || "—";
   }
 
   function fillStageSelector(select,bin,includeJoints=true){
@@ -7569,7 +8577,13 @@ input[type="checkbox"]{
 
   async function openResultViewer(){
     const activeStage=document.querySelector(".stage-tab.active")?.dataset?.tab || "mapping";
-    const runId=(activeStage==="primary" && mainRetargetedDataSelect?.value)
+    const openingPost=activeStage==="modify-z";
+    const postId=openingPost ? (postResultSelect?.value||"new") : "new";
+    if(openingPost&&postId==="new"){
+      alert("作成済みのPost Result IDを選択してください。");
+      return;
+    }
+    const runId=openingPost ? postRetargetedDataSelect?.value : (activeStage==="primary" && mainRetargetedDataSelect?.value)
       ? mainRetargetedDataSelect.value
       : (retargetedDataSelect?.value || "new");
     resultModal.classList.add("open");document.body.classList.add("rv-open");
@@ -7577,8 +8591,8 @@ input[type="checkbox"]{
     rvHeaderMeta.textContent=runId==="new"?"Source motion · MEVA":`Retargeted Data ID ${runId}`;
     try{
       const robotVariant=workingConfig?.robot?.variant || "g1_29dof";
-      const mainId=mainResultSelect?.value || "legacy";
-      const q=new URLSearchParams({capsule_id:capsuleId,run_id:runId,main_id:mainId,robot_variant:robotVariant});
+      const mainId=(openingPost ? postMainResultSelect?.value : mainResultSelect?.value) || "legacy";
+      const q=new URLSearchParams({capsule_id:capsuleId,run_id:runId,main_id:mainId,post_id:postId,robot_variant:robotVariant});
       const prep=await fetch(`/api/retarget/viewer/prepare?${q}`,{method:"POST",cache:"no-store"});
       const info=await prep.json();
       if(!prep.ok)throw new Error(info?.detail?.message||info?.detail||"Viewer prepare failed");
@@ -7592,13 +8606,14 @@ input[type="checkbox"]{
       const sources=Object.fromEntries(loadedSources);
       if(!Object.keys(sources).length)throw new Error("No viewer data sources available");
       const diagnostics=await fetchMainInput(info.main_input);
-      rvData={sources,diagnostics,a:null,b:null,aStage:null,bStage:null,runId,mainId,robotVariant};
+      rvData={sources,diagnostics,a:null,b:null,aStage:null,bStage:null,runId,mainId,postId,robotVariant};
 
       const stages=(info.available_stages||Object.keys(sources)).filter(x=>sources[x]);
       const options=stages.map(st=>`<option value="${st}">${stageLabel(st)}</option>`).join("");
       rvStageA.innerHTML=options;rvStageB.innerHTML=options;
       const openingMainResult=activeStage==="primary"&&mainId!=="new"&&Boolean(sources.main);
-      if(openingMainResult&&sources.meva){rvStageA.value="main";rvStageB.value="meva";}
+      if(openingPost&&sources.post){rvStageA.value="post";rvStageB.value=sources.main?"main":"meva";}
+      else if(openingMainResult&&sources.meva){rvStageA.value="main";rvStageB.value="meva";}
       else if(sources.primary&&sources.meva){rvStageA.value="primary";rvStageB.value="meva";}
       else if(sources.primary&&sources.main){rvStageA.value="primary";rvStageB.value="main";}
       else if(sources.main&&sources.meva){rvStageA.value="main";rvStageB.value="meva";}
@@ -7620,14 +8635,6 @@ input[type="checkbox"]{
     if(rvPlayBtn) rvPlayBtn.textContent="▶";
   }
   viewResultBtn?.addEventListener("click",openResultViewer);
-  document.getElementById("contactRefinementViewBtn")?.addEventListener("click",async()=>{
-    await openResultViewer();
-    if([...rvStageA.options].some(option=>option.value==="main")){rvStageA.value="main";applyStageSelection()}
-    if([...rvRobotNode.options].some(option=>option.value==="geom:left_sole_min"))rvRobotNode.value="geom:left_sole_min";
-    if(rvMevaNode)rvMevaNode.value="";
-    if(rvMetric)rvMetric.value="z";
-    drawPlot();
-  });
   rvCloseBtn?.addEventListener("click",closeResultViewer);
   resultModal?.addEventListener("click",e=>{if(e.target===resultModal)closeResultViewer()});
   function viewerIsOpen(){

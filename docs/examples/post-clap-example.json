@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "generator": "clap",
+  "frame_space": "source",
+  "start_frame": 100,
+  "end_frame": 800,
+  "left": {
+    "type": "link",
+    "name": "left_wrist_yaw_link"
+  },
+  "right": {
+    "type": "link",
+    "name": "right_wrist_yaw_link"
+  },
+  "weight_xyz": [1.0, 1.0, 1.0],
+  "events": [
+    {
+      "frame": 200,
+      "mode": "midpoint",
+      "offset_frame": "left",
+      "offset_xyz_m": [0.0, 0.0, 0.0]
+    },
+    {
+      "frame": 500,
+      "mode": "midpoint",
+      "offset_frame": "left",
+      "offset_xyz_m": [0.0, 0.0, 0.0]
+    },
+    {
+      "frame": 600,
+      "mode": "midpoint",
+      "offset_frame": "left",
+      "offset_xyz_m": [0.0, 0.0, 0.0]
+    }
+  ],
+  "debug_csv": true
+}
