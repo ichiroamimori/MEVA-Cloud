@@ -84,6 +84,28 @@ If a change could make existing user data unreadable or require migration, expla
 
 ## Implementation
 
+### Specifications and design notes
+
+- Before changing behavior or interfaces, read the relevant specifications.
+- Record agreed behavior and important design reasons in Markdown. Update an
+  existing specification rather than creating duplicate documents.
+- Use `docs/spec-template.md` as a starting point for new specifications.
+  Omit, merge, or add sections as appropriate; short changes need short notes.
+- Distinguish agreed requirements, implemented behavior, planned work, and open
+  questions. Report code/specification mismatches instead of silently deciding
+  which one is authoritative.
+- Update affected specifications when behavior changes. Typo fixes and changes
+  without specification impact do not require new documentation.
+
+For retargeting, Ground Contact, relative contact/clapping, and related Viewer
+changes, read `docs/special-coordinate-processing.md` and
+`docs/ik-target-interface.md` before editing. For Post changes, also read
+`docs/post-relative-contact.md`. Verify the actual stage execution path against
+these documents, distinguish preprocessing / Common IK / postprocessing, and
+report any mismatch. Keep the implementation-status tables current when changing
+behavior. `deletion_candidates/` contains retired reference material, not active
+implementation or authoritative specifications.
+
 Before making a substantial change:
 
 1. Inspect the relevant existing implementation.

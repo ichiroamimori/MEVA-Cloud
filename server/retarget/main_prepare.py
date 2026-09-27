@@ -21,6 +21,7 @@ from server.retarget.ik_solver import (
     extract_output,
 )
 from server.retarget.mapping_tasks import (
+    DEFAULT_RELATIVE_DIRECTION_GAIN,
     RelativeDirectionTask,
     axis_angle_deg,
     quat_angle_deg,
@@ -570,6 +571,13 @@ def prepare_main_ik_from_target(
         "pelvis_foot_direction", {}
     ))
     spatial_tasks: dict[str, RelativeDirectionTask] = {}
+    spatial_gain = float(spatial_cfg.get(
+        "gain", DEFAULT_RELATIVE_DIRECTION_GAIN,
+    ))
+    if not np.isfinite(spatial_gain) or not 0.0 < spatial_gain <= 1.0:
+        raise ValueError(
+            "spatial_constraints.pelvis_foot_direction.gain must be in (0, 1]"
+        )
     if bool(spatial_cfg.get("enabled", False)):
         for side in ("left", "right"):
             cost = float(spatial_cfg.get(f"{side}_cost", 0.0))
@@ -578,7 +586,7 @@ def prepare_main_ik_from_target(
                     pelvis_link,
                     support_definition.sides[side].body_name,
                     cost=cost,
-                    gain=1.0,
+                    gain=spatial_gain,
                     lm_damping=lm_damping,
                     from_local_position=np.asarray(
                         pelvis_reference.local_position, dtype=float

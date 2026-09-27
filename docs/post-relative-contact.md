@@ -247,6 +247,41 @@ main.ground_contact_height_correction.sole_position_weights
 
 ## Common IK
 
+### Special coordinate calculations
+
+See [Special Coordinate Processing](special-coordinate-processing.md) for naming,
+input/output conventions, and the distinction between the Post stage and
+postprocessing. Main applies Global Contact Anchoring after IK when enabled;
+Post currently does not. Ground Contact target generation alone does not
+guarantee World XY anchoring of the final Post motion. Applying Main's anchoring
+again in Post is under design review because it can change the already placed
+Main trajectory and the absolute hand targets; no Post anchoring is enabled.
+
+Ground Contact and relative contact (clapping) are **special coordinate
+calculations**: preprocessing generates World XYZ targets; Config defines
+their weights; Common IK consumes the canonical position table without
+knowing how a target was calculated. An initial pose is not a position target.
+
+Post uses each completed Main pose as `initial_qpos` and as the source trajectory.
+Ground Contact selects the CA/FF sensor channel at the lowest sole point in that
+pose, then applies the Post Config's `main.gcp_smoothing_ms`, `gcp_min_offset`,
+`gcp_max_offset`, and `gcp_power_number`. This uses the same coordinate calculation
+as Main. A common Z translation is applied to all four points of each foot;
+X/Y are unchanged. `main.ground_contact_height_correction.sole_position_weights`
+independently controls IK influence (default X/Y = 0, Z = 1 on all eight points).
+This is a soft position objective, not a hard equality constraint.
+
+The former Post behavior of using uncorrected Main FK sole positions as targets
+is retired. New Main artifacts preserve both CA/FF channels for subsequent
+processors. For existing Main artifacts, Post reads the matching Primary target
+without rewriting it and validates its timeline. Missing raw channels cause an
+explicit error; corrected Main GCP is not silently substituted.
+
+Primary's root-height correction and Main's scale conversion are not repeated
+in Post. Ground Contact's GCP calculation does not apply the legacy height
+threshold fields or global XY anchoring; these are not part of the shared
+position-target calculation. No IK weight is added to `post.json`.
+
 Post input accepts legacy Main target schema `1.2` as well as current schema
 `2.0`. Legacy input is validated before generation, including its sampling and
 Robot Foot/Pelvis metadata. Post reconstructs `initial_qpos` and canonical
@@ -260,7 +295,8 @@ Post snapshots the completed Main motion into a Main-compatible target artifact:
 - Mapping orientation targets = completed Main FK orientations;
 - Pelvis position/orientation = completed Main values;
 - Pelvis-Foot directions = completed Main values;
-- Foot support target XYZ = completed Main Foot positions;
+- Foot support target XYZ = Ground Contact special coordinate calculation applied
+  to completed Main Foot positions using the Post Config;
 - Post contact points are appended to canonical `position_target_*` arrays.
 
 The generator is responsible only for target creation. Common IK does not know that the targets represent a clap or contact event.

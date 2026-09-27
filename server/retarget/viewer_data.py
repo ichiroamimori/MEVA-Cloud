@@ -12,11 +12,11 @@ import mujoco
 import numpy as np
 
 try:
-    from .foot_support import load_foot_support_definition, support_point_world_positions
+    from .foot_support import load_foot_support_definition, support_point_world_positions, support_point_metadata
     from .meva_schema import MEVA_GCP_COLUMN_INDICES
     from .motion_io import load_motion
 except ImportError:
-    from foot_support import load_foot_support_definition, support_point_world_positions
+    from foot_support import load_foot_support_definition, support_point_world_positions, support_point_metadata
     from meva_schema import MEVA_GCP_COLUMN_INDICES
     from motion_io import load_motion
 from server.capsule_identity import is_valid_capsule_id
@@ -83,37 +83,54 @@ def _is_current(path: Path, kind: str) -> bool:
     return True
 
 
-def read_viewer_bin(path: Path) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
-    """Read legacy/current viewer containers with strict block bounds."""
-    raw = path.read_bytes()
-    if len(raw) < 12:
+def _viewer_bin_layout(path: Path) -> tuple[dict[str, Any], int, int]:
+    file_size = path.stat().st_size
+    with path.open("rb") as stream:
+        magic = stream.read(8)
+        if magic == MAGIC:
+            fixed = stream.read(8)
+            if len(fixed) != 8:
+                raise ValueError("Viewer binary is truncated")
+            fixed_version, header_length = struct.unpack("<II", fixed)
+            payload_start = 16 + header_length
+        elif magic == LEGACY_MAGIC:
+            raw_length = stream.read(4)
+            if len(raw_length) != 4:
+                raise ValueError("Viewer binary is truncated")
+            fixed_version = None
+            header_length = struct.unpack("<I", raw_length)[0]
+            payload_start = 12 + header_length
+        else:
+            raise ValueError("Unsupported viewer binary magic")
+        if payload_start > file_size or header_length > 16 * 1024 * 1024:
+            raise ValueError("Viewer binary header is invalid")
+        raw_header = stream.read(header_length)
+    if len(raw_header) != header_length:
         raise ValueError("Viewer binary is truncated")
-    magic = raw[:8]
-    if magic == MAGIC:
-        if len(raw) < 16:
-            raise ValueError("Viewer binary is truncated")
-        fixed_version, header_length = struct.unpack("<II", raw[8:16])
-        payload_start = 16 + header_length
-    elif magic == LEGACY_MAGIC:
-        fixed_version = None
-        header_length = struct.unpack("<I", raw[8:12])[0]
-        payload_start = 12 + header_length
-    else:
-        raise ValueError("Unsupported viewer binary magic")
-    if payload_start > len(raw) or header_length > 16 * 1024 * 1024:
-        raise ValueError("Viewer binary header is invalid")
-    header_start = payload_start - header_length
-    header = json.loads(raw[header_start:payload_start].decode("utf-8"))
+    header = json.loads(raw_header.decode("utf-8"))
     if not isinstance(header, dict):
         raise ValueError("Viewer binary header must be an object")
     if fixed_version is not None and int(header.get("format_version", -1)) != fixed_version:
         raise ValueError("Viewer binary format version mismatch")
+    return header, payload_start, file_size
+
+
+def read_viewer_bin_blocks(
+    path: Path,
+    *,
+    names: set[str] | None = None,
+    frame_start: int | None = None,
+    frame_stop: int | None = None,
+) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+    """Read selected blocks and an optional contiguous first-axis frame slice."""
+    header, payload_start, file_size = _viewer_bin_layout(path)
     dtype_by_name = {
         "float32": np.dtype("<f4"),
         "int32": np.dtype("<i4"),
         "uint8": np.dtype("u1"),
     }
     arrays: dict[str, np.ndarray] = {}
+    descriptors: dict[str, tuple[np.dtype, tuple[int, ...], int, int]] = {}
     for block in header.get("blocks", []):
         if not isinstance(block, dict):
             raise ValueError("Viewer binary block descriptor is invalid")
@@ -123,17 +140,48 @@ def read_viewer_bin(path: Path) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
         offset = int(block.get("offset", -1))
         nbytes = int(block.get("nbytes", -1))
         if (
-            not name or name in arrays or dtype is None or offset < 0 or nbytes < 0
+            not name or name in descriptors or dtype is None or offset < 0 or nbytes < 0
             or any(value < 0 for value in shape)
         ):
             raise ValueError("Viewer binary block descriptor is invalid")
         expected = int(np.prod(shape, dtype=np.int64)) * dtype.itemsize
         start = payload_start + offset
         stop = start + nbytes
-        if expected != nbytes or start < payload_start or stop > len(raw):
+        if expected != nbytes or start < payload_start or stop > file_size:
             raise ValueError(f"Viewer binary block is invalid: {name}")
-        arrays[name] = np.frombuffer(raw, dtype=dtype, count=expected // dtype.itemsize, offset=start).reshape(shape).copy()
+        descriptors[name] = (dtype, shape, start, nbytes)
+    requested = set(descriptors) if names is None else set(names)
+    missing = sorted(requested.difference(descriptors))
+    if missing:
+        raise KeyError(f"Viewer binary blocks are missing: {missing}")
+    with path.open("rb") as stream:
+        for name in requested:
+            dtype, shape, start, nbytes = descriptors[name]
+            output_shape = shape
+            read_start = start
+            read_nbytes = nbytes
+            if frame_start is not None or frame_stop is not None:
+                if not shape:
+                    raise ValueError(f"Viewer binary block has no frame axis: {name}")
+                first = 0 if frame_start is None else int(frame_start)
+                last = shape[0] if frame_stop is None else int(frame_stop)
+                if first < 0 or last < first or last > shape[0]:
+                    raise ValueError(f"Viewer binary frame slice is invalid: {name}")
+                row_nbytes = int(np.prod(shape[1:], dtype=np.int64)) * dtype.itemsize
+                read_start += first * row_nbytes
+                read_nbytes = (last - first) * row_nbytes
+                output_shape = (last - first, *shape[1:])
+            stream.seek(read_start)
+            raw = stream.read(read_nbytes)
+            if len(raw) != read_nbytes:
+                raise ValueError(f"Viewer binary block is truncated: {name}")
+            arrays[name] = np.frombuffer(raw, dtype=dtype).reshape(output_shape).copy()
     return header, arrays
+
+
+def read_viewer_bin(path: Path) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+    """Read all legacy/current viewer blocks with strict bounds."""
+    return read_viewer_bin_blocks(path)
 
 
 def _serialize_bin(metadata: dict[str, Any], arrays: dict[str, np.ndarray]) -> bytes:
@@ -427,6 +475,11 @@ def build_retarget_viewer_bytes(
             "joint_names": [name for name, _ in hinges],
             "link_names": bodies,
             "geom_names": geom_names,
+            "foot_support_points": support_point_metadata(support_definition),
+            "foot_support_point_names": [
+                name for side in ("left", "right")
+                for name in support_definition.sides[side].display_names
+            ],
             "geom_position_note": (
                 "Four sole contact GEOM centers per Foot plus the full XYZ of "
                 "the GEOM having minimum world Z in each frame."
@@ -452,6 +505,7 @@ def build_retarget_viewer_bytes(
             "link_pos": link_pos,
             "link_quat": link_quat,
             "geom_pos": geom_pos,
+            "foot_support_point_pos": geom_pos[:, [0, 1, 2, 3, 5, 6, 7, 8], :],
             "body_parent_index": np.asarray([
                 int(model.body_parentid[bid] - 1) if int(model.body_parentid[bid]) > 0 else -1
                 for bid in body_ids

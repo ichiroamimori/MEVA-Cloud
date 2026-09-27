@@ -22,6 +22,8 @@ from server.retarget.main_calibration import (
     _qpos_from_primary_frame,
 )
 from server.retarget.main_target import SCHEMA_VERSION, load_main_target
+from server.retarget.primary_target import load_primary_target
+from server.retarget.special_coordinate_targets import ground_contact_targets
 from server.retarget.motion_io import load_motion
 from server.retarget.position_targets import (
     ORIGIN_POINT_NAME,
@@ -34,6 +36,27 @@ from server.retarget.robot_runtime_definition import (
 
 
 POST_SPEC_SCHEMA_VERSION = "1.1"
+
+
+def _ground_contact_source(base_target: dict, main_target_path: Path) -> dict:
+    """Use preserved sensor channels, or read the existing Primary artifact.
+
+    Older Main artifacts are read without migration. Never substitute Main's
+    corrected/selected GCP: the lowest point and Post settings may differ.
+    """
+    keys = [f"gcp_{side}_{part}" for side in ("left", "right") for part in ("ca", "ff")]
+    if all(key in base_target for key in keys):
+        return {key: np.asarray(base_target[key]) for key in keys}
+    primary_dir = main_target_path.parent.parent
+    path = primary_dir / f"{primary_dir.name}_primary_target.npz"
+    if not path.is_file():
+        raise ValueError(f"Post Ground Contact requires raw CA/FF GCP from Primary target: {path}")
+    source = load_primary_target(path)
+    for key in ("source_frame_float", "source_frame_nearest", "target_fps"):
+        actual, expected = np.asarray(source[key]), np.asarray(base_target[key])
+        if actual.shape != expected.shape or not np.allclose(actual, expected, atol=1e-6, rtol=0):
+            raise ValueError("Post Ground Contact Primary and Main target timelines differ")
+    return {key: np.asarray(source[key]) for key in keys}
 
 
 @dataclass(frozen=True)
@@ -468,6 +491,29 @@ def build_post_target(
     first_target = first_original + first_correction
     second_target = second_original + second_correction
 
+    # Ground Contact is a special coordinate calculation, not an implicit
+    # instruction to preserve Main's sole positions. The Main pose remains
+    # initial_qpos; Post Config determines the new contact targets and weights.
+    ground_source = _ground_contact_source(base_target, main_target_path)
+    ground_cfg = cfg.get("main", {})
+    ground_arrays = dict(ground_source)
+    for side, offset in (("left", 0), ("right", 4)):
+        xyz, minimum, raw, smoothed, corrected = ground_contact_targets(
+            foot_xyz[:, offset:offset + 4], support.sides[side].names,
+            ground_source[f"gcp_{side}_ca"], ground_source[f"gcp_{side}_ff"],
+            fps=float(main_motion["fps"]),
+            smoothing_ms=float(ground_cfg.get("gcp_smoothing_ms", 150.0)),
+            min_offset=float(ground_cfg.get("gcp_min_offset", 0.2)),
+            max_offset=float(ground_cfg.get("gcp_max_offset", 0.99)),
+            power_number=float(ground_cfg.get("gcp_power_number", ground_cfg.get("gcp_multiplier", 2.0))),
+        )
+        foot_xyz[:, offset:offset + 4] = xyz
+        ground_arrays.update({
+            f"{side}_gcp_raw": raw, f"{side}_gcp_smoothed": smoothed,
+            f"{side}_gcp_corrected": corrected,
+            f"{side}_min_geom_index": minimum,
+        })
+
     definitions = foot_definitions + [
         PositionTargetDefinition(
             body_name=first.body_name,
@@ -485,6 +531,8 @@ def build_post_target(
 
     arrays = {key: np.asarray(value).copy() for key, value in base_target.items()}
     arrays.update(position_arrays)
+    arrays.update(ground_arrays)
+    arrays["special_coordinate_processors"] = np.asarray(["ground_contact", "relative_contact"])
     arrays["schema_version"] = np.asarray(SCHEMA_VERSION)
     arrays["initial_qpos"] = initial_qpos
     arrays["pelvis_target_xyz"] = pelvis_body_xyz

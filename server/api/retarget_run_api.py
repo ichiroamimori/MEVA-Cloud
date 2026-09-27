@@ -56,6 +56,7 @@ from server.remote_ik_client import (
 from server.managed_process import (
     ManagedProcessCancelled,
     ManagedProcessTimeout,
+    optional_timeout_from_env,
     run_managed_process,
 )
 from server.retarget_config_store import workspace_root
@@ -70,7 +71,7 @@ CLOUD_JOB_ROOT = workspace_root() / "runtime" / "retarget_jobs"
 CLOUD_JOB_TTL_SEC = float(
     os.environ.get("MEVA_CLOUD_IK_JOB_TTL_SEC", str(7 * 24 * 3600))
 )
-LOCAL_JOB_TIMEOUT_SEC = float(os.environ.get("MEVA_IK_JOB_TIMEOUT_SEC", "7200"))
+LOCAL_JOB_TIMEOUT_SEC = optional_timeout_from_env("MEVA_IK_JOB_TIMEOUT_SEC")
 JOB_CANCEL_EVENTS: dict[str, threading.Event] = {}
 
 
@@ -602,13 +603,31 @@ def run_retarget_start(req: RunRequest):
         })
 
     def primary_failure_finalize(log_lines: list[str]) -> tuple[Path, list[str]]:
-        if overwrite:
+        published = rdir / run_id
+        if overwrite and (published / f"{run_id}_primary.npz").is_file():
             # A failed Retry must leave the last complete published Run intact.
-            return rdir / run_id, []
-        return _publish_primary_failure_artifacts(
+            return published, []
+        partial = (
+            local_staging / run_id
+            if local_staging is not None else None
+        )
+        if partial is not None and partial.is_dir():
+            return _replace_remote_primary_result(
+                partial, published, overwrite=published.exists(),
+            )
+        run_path, files = _publish_primary_failure_artifacts(
             rdir, run_id, request_path if request_path.exists() else local_request,
             log_lines,
         )
+        checkpoint = (
+            local_staging / f"{run_id}_primary_checkpoint.npz"
+            if local_staging is not None else None
+        )
+        if checkpoint is not None and checkpoint.is_file():
+            destination = run_path / checkpoint.name
+            shutil.copy2(checkpoint, destination)
+            files.append(destination.name)
+        return run_path, files
 
     local_staging: Path | None = None
     local_request = request_path
@@ -638,6 +657,21 @@ def run_retarget_start(req: RunRequest):
             local_staging.mkdir(parents=False, exist_ok=False)
             local_request = local_staging / request_path.name
             request_path.replace(local_request)
+            checkpoint_name = f"{run_id}_primary_checkpoint.npz"
+            checkpoint_candidates = [rdir / run_id / checkpoint_name]
+            checkpoint_candidates.extend(sorted(
+                rdir.glob(f".{run_id}.*.local-staging/{checkpoint_name}"),
+                key=lambda path: path.stat().st_mtime,
+                reverse=True,
+            ))
+            previous_checkpoint = next(
+                (path for path in checkpoint_candidates if path.is_file()), None
+            )
+            if previous_checkpoint is not None:
+                shutil.copy2(
+                    previous_checkpoint,
+                    local_staging / previous_checkpoint.name,
+                )
             try:
                 cmd[cmd.index(str(request_path))] = str(local_request)
             except ValueError:

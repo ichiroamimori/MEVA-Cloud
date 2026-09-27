@@ -251,6 +251,8 @@ select{min-width:215px}
 .ik-convergence-grid .setting-control label{margin-bottom:4px}
 
 .link-mapping-head{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:900;color:var(--ink);margin:16px 0 8px}
+.link-mapping-head .mapping-gain-control{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.link-mapping-head .mapping-gain-control input{width:90px;height:34px}
 .mapping-panel>.toolbar{display:none}
 .mapping-panel{padding-top:14px}
 .mapping-panel .notice{margin:0 0 12px}
@@ -1702,6 +1704,10 @@ input[type="checkbox"]{
                 <label for="pelvisRightFootDirectionCost">Right cost</label>
                 <input id="pelvisRightFootDirectionCost" type="number" min="0" step="0.05" value="0.1">
               </div>
+              <div class="setting-control">
+                <label for="pelvisFootDirectionGain">Task gain</label>
+                <input id="pelvisFootDirectionGain" type="number" min="0.01" max="1" step="0.05" value="0.2">
+              </div>
             </div>
           </div>
 
@@ -1789,6 +1795,11 @@ input[type="checkbox"]{
         Link / Joint Mapping
         <span id="modelDofSummary" class="joint-chip">—</span>
         <span class="info-mark" tabindex="0">?<span class="info-pop">Link = 剛体、Joint = Link間の可動部です。Joint行は構造確認用で、MEVA Segmentの割り当て対象にはしません。</span></span>
+        <span class="mapping-gain-control primary-only-setting">
+          <label for="analyticJointTargetGain">Analytic task gain</label>
+          <span class="info-mark" tabindex="0">?<span class="info-pop">Joint列で指定した解析的Joint Targetを、各IK反復でどの割合だけ反映するかを指定します。(0, 1] の範囲です。</span></span>
+          <input id="analyticJointTargetGain" type="number" min="0.01" max="1" step="0.05" value="0.1">
+        </span>
       </div>
 
       <div class="map-workspace">
@@ -2033,6 +2044,7 @@ input[type="checkbox"]{
         <div class="config-metadata-row" id="mainConfigMetadata"></div>
 
         <div class="section-title" style="margin-top:18px">Ground Contact Setting</div>
+        <p class="muted">Special coordinate calculation: the lowest sole point determines a shared Z correction for all four points. Foot Sole XYZ weights control IK influence (default: X/Y = 0, Z = 1).</p>
         <div class="ik-condition-wrap">
           <div class="ik-condition-grid">
             <div class="ik-card" style="grid-column:1 / -1">
@@ -2215,6 +2227,7 @@ input[type="checkbox"]{
         <div class="config-metadata-row" id="postConfigMetadata"></div>
 
         <div class="section-title" style="margin-top:18px">Ground Contact Setting</div>
+        <p class="muted">Special coordinate calculation: Ground Contact generates sole position targets from the Main result using the GCP settings below. The lowest sole point determines a shared Z correction for all four points. Foot Sole XYZ weights control IK influence (default: X/Y = 0, Z = 1). The Main result is the initial pose, not an implicit position constraint.</p>
         <div class="ik-condition-wrap">
           <div class="ik-condition-grid">
             <div class="ik-card" style="grid-column:1 / -1">
@@ -2750,6 +2763,8 @@ input[type="checkbox"]{
   const pelvisFootDirectionEnabled = document.getElementById("pelvisFootDirectionEnabled");
   const pelvisLeftFootDirectionCost = document.getElementById("pelvisLeftFootDirectionCost");
   const pelvisRightFootDirectionCost = document.getElementById("pelvisRightFootDirectionCost");
+  const pelvisFootDirectionGain = document.getElementById("pelvisFootDirectionGain");
+  const analyticJointTargetGain = document.getElementById("analyticJointTargetGain");
   const selfCollisionEnabled = document.getElementById("selfCollisionEnabled");
   const selfCollisionAuto = document.getElementById("selfCollisionAuto");
   const selfCollisionZone = document.getElementById("selfCollisionZone");
@@ -3617,6 +3632,9 @@ input[type="checkbox"]{
     if(pelvisRightFootDirectionCost){
       pelvisRightFootDirectionCost.value = Number(spatial.right_cost ?? 0.1);
     }
+    if(pelvisFootDirectionGain){
+      pelvisFootDirectionGain.value = Number(spatial.gain ?? 0.2);
+    }
     const selfCollision = cfg.self_collision_avoidance || {};
     if(selfCollisionEnabled) selfCollisionEnabled.checked = Boolean(selfCollision.enabled ?? false);
     if(selfCollisionAuto) selfCollisionAuto.checked = String(selfCollision.mode || "manual").toLowerCase() === "auto";
@@ -3669,6 +3687,9 @@ input[type="checkbox"]{
       if(axisCheck) axisCheck.checked = !axisCheck.disabled && (m?.orientation_mode === "axis");
     }
     const analyticWeights=cfg.analytic_joint_target?.joint_weights||{};
+    if(analyticJointTargetGain){
+      analyticJointTargetGain.value=Number(cfg.analytic_joint_target?.gain??0.1);
+    }
     for(const input of document.querySelectorAll("#tab-mapping .joint-weight-input")){
       input.value=Number(analyticWeights[input.dataset.joint]??0).toFixed(2);
     }
@@ -3732,7 +3753,14 @@ input[type="checkbox"]{
       }
       analyticJointWeights[input.dataset.joint]=value;
     }
-    cfg.analytic_joint_target={joint_weights:analyticJointWeights};
+    const analyticGainValue=Number(analyticJointTargetGain?.value??0.1);
+    if(!Number.isFinite(analyticGainValue)||analyticGainValue<=0||analyticGainValue>1){
+      throw new Error("Analytic task gain must be in (0, 1].");
+    }
+    cfg.analytic_joint_target={
+      gain: analyticGainValue,
+      joint_weights: analyticJointWeights
+    };
 
     const temporalCostValue = Number(temporalCost?.value ?? 0.01);
     if(!Number.isFinite(temporalCostValue) || temporalCostValue < 0){
@@ -3772,17 +3800,22 @@ input[type="checkbox"]{
 
     const leftDirectionCostValue = Number(pelvisLeftFootDirectionCost?.value ?? 0.1);
     const rightDirectionCostValue = Number(pelvisRightFootDirectionCost?.value ?? 0.1);
+    const directionGainValue = Number(pelvisFootDirectionGain?.value ?? 0.2);
     if(!Number.isFinite(leftDirectionCostValue) || leftDirectionCostValue < 0){
       throw new Error("Pelvis → LeftFoot direction cost must be non-negative.");
     }
     if(!Number.isFinite(rightDirectionCostValue) || rightDirectionCostValue < 0){
       throw new Error("Pelvis → RightFoot direction cost must be non-negative.");
     }
+    if(!Number.isFinite(directionGainValue) || directionGainValue <= 0 || directionGainValue > 1){
+      throw new Error("Pelvis → Foot direction Task gain must be in (0, 1].");
+    }
     cfg.spatial_constraints = cfg.spatial_constraints || {};
     cfg.spatial_constraints.pelvis_foot_direction = {
       enabled: Boolean(pelvisFootDirectionEnabled?.checked),
       left_cost: leftDirectionCostValue,
-      right_cost: rightDirectionCostValue
+      right_cost: rightDirectionCostValue,
+      gain: directionGainValue
     };
 
     const collisionZone = Number(selfCollisionZone?.value ?? 0.005);
@@ -4255,6 +4288,7 @@ input[type="checkbox"]{
 
   function sanitizeMainSnapshot(root){
     if(!root) return;
+    root.querySelectorAll(".primary-only-setting").forEach(el=>el.remove());
     const editableCommonIds = new Set([
       "temporalEnabled", "temporalCost",
       "velocityLimitEnabled", "velocityLimitRadS",
@@ -4262,7 +4296,7 @@ input[type="checkbox"]{
       "jointLimitBaseCost", "jointLimitMaxCost",
       "maxIterations", "convergenceJointDeltaDeg",
       "convergenceConsecutiveIterations",
-      "pelvisFootDirectionEnabled", "pelvisLeftFootDirectionCost", "pelvisRightFootDirectionCost",
+      "pelvisFootDirectionEnabled", "pelvisLeftFootDirectionCost", "pelvisRightFootDirectionCost", "pelvisFootDirectionGain",
       "selfCollisionEnabled", "selfCollisionAuto", "selfCollisionZone",
       "selfCollisionPenetrationScale", "selfCollisionPenetrationGain",
       "selfCollisionBaseCost", "selfCollisionMaxCost", "selfCollisionTaskGain",
@@ -4334,6 +4368,7 @@ input[type="checkbox"]{
     setChecked("pelvisFootDirectionEnabled", spatial.enabled ?? false);
     setValue("pelvisLeftFootDirectionCost", Number(spatial.left_cost ?? 0.1));
     setValue("pelvisRightFootDirectionCost", Number(spatial.right_cost ?? 0.1));
+    setValue("pelvisFootDirectionGain", Number(spatial.gain ?? 0.2));
     const collision = cfg.self_collision_avoidance || {};
     setChecked("selfCollisionEnabled", collision.enabled ?? false);
     setChecked("selfCollisionAuto", String(collision.mode || "manual").toLowerCase() === "auto");
@@ -4614,11 +4649,16 @@ input[type="checkbox"]{
     delete cfg.joint_limit_avoidance.default.start_ratio;
 
     const directionEnabled = control("pelvisFootDirectionEnabled");
+    const directionGain = Number(control("pelvisFootDirectionGain")?.value ?? 0.2);
+    if(!Number.isFinite(directionGain) || directionGain <= 0 || directionGain > 1){
+      throw new Error("Pelvis → Foot direction Task gain must be in (0, 1].");
+    }
     cfg.spatial_constraints = cfg.spatial_constraints || {};
     cfg.spatial_constraints.pelvis_foot_direction = {
       enabled: Boolean(directionEnabled?.checked ?? true),
       left_cost: Number(control("pelvisLeftFootDirectionCost")?.value ?? 0.1),
       right_cost: Number(control("pelvisRightFootDirectionCost")?.value ?? 0.1),
+      gain: directionGain,
     };
     const collisionZone = Number(control("selfCollisionZone")?.value ?? 0.005);
     const collisionPenetrationScale = Number(control("selfCollisionPenetrationScale")?.value ?? 0.005);
@@ -5051,11 +5091,16 @@ input[type="checkbox"]{
     delete cfg.joint_limit_avoidance.default.start_ratio;
 
     const directionEnabled = control("pelvisFootDirectionEnabled");
+    const directionGain = Number(control("pelvisFootDirectionGain")?.value ?? 0.2);
+    if(!Number.isFinite(directionGain) || directionGain <= 0 || directionGain > 1){
+      throw new Error("Pelvis → Foot direction Task gain must be in (0, 1].");
+    }
     cfg.spatial_constraints = cfg.spatial_constraints || {};
     cfg.spatial_constraints.pelvis_foot_direction = {
       enabled: Boolean(directionEnabled?.checked ?? true),
       left_cost: Number(control("pelvisLeftFootDirectionCost")?.value ?? 0.1),
       right_cost: Number(control("pelvisRightFootDirectionCost")?.value ?? 0.1),
+      gain: directionGain,
     };
     const collisionZone = Number(control("selfCollisionZone")?.value ?? 0.005);
     const collisionPenetrationScale = Number(control("selfCollisionPenetrationScale")?.value ?? 0.005);
@@ -6266,6 +6311,8 @@ input[type="checkbox"]{
   pelvisFootDirectionEnabled?.addEventListener("change", refreshChangedState);
   pelvisLeftFootDirectionCost?.addEventListener("input", refreshChangedState);
   pelvisRightFootDirectionCost?.addEventListener("input", refreshChangedState);
+  pelvisFootDirectionGain?.addEventListener("input", refreshChangedState);
+  analyticJointTargetGain?.addEventListener("input", refreshChangedState);
   selfCollisionEnabled?.addEventListener("change",()=>{
     const checked=Boolean(selfCollisionEnabled.checked);
     selfCollisionPairs?.querySelectorAll(".collision-pair-check").forEach(input=>input.checked=checked);

@@ -23,6 +23,7 @@ from server.retarget.ik_solver import (
     limit_start_ratio,
 )
 from server.retarget.mapping_tasks import (
+    DEFAULT_RELATIVE_DIRECTION_GAIN,
     MappingTaskSet,
     RelativeDirectionTask,
     normalize_vec,
@@ -172,6 +173,13 @@ def prepare_primary(
     pelvis_foot_enabled = bool(pelvis_foot_cfg.get("enabled", False))
     left_direction_cost = float(pelvis_foot_cfg.get("left_cost", 0.1))
     right_direction_cost = float(pelvis_foot_cfg.get("right_cost", 0.1))
+    direction_gain = float(pelvis_foot_cfg.get(
+        "gain", DEFAULT_RELATIVE_DIRECTION_GAIN,
+    ))
+    if not np.isfinite(direction_gain) or not 0.0 < direction_gain <= 1.0:
+        raise ValueError(
+            "spatial_constraints.pelvis_foot_direction.gain must be in (0, 1]"
+        )
     for side, value in (("left", left_direction_cost), ("right", right_direction_cost)):
         if not np.isfinite(value) or value < 0.0:
             raise ValueError(
@@ -226,11 +234,17 @@ def prepare_primary(
         target_quaternions_by_link,
         target_directions_by_link,
     )
-    analytic_weights = dict(
-        cfg.get("analytic_joint_target", {}).get("joint_weights", {})
+    analytic_cfg = dict(
+        cfg.get("analytic_joint_target", {})
         if isinstance(cfg.get("analytic_joint_target"), dict) else {}
     )
-    analytic_task = mink.PostureTask(model, cost=np.zeros(model.nv))
+    analytic_weights = dict(analytic_cfg.get("joint_weights", {}))
+    analytic_gain = float(analytic_cfg.get("gain", 0.1))
+    if not np.isfinite(analytic_gain) or not 0.0 < analytic_gain <= 1.0:
+        raise ValueError("analytic_joint_target.gain must be in (0, 1]")
+    analytic_task = mink.PostureTask(
+        model, cost=np.zeros(model.nv), gain=analytic_gain,
+    )
     analytic_joint_columns = {
         name: index for index, name in enumerate(analytic_profile.joint_names)
     }
@@ -250,12 +264,14 @@ def prepare_primary(
         if left_direction_cost > 0.0:
             spatial_direction_tasks["left"] = RelativeDirectionTask(
                 pelvis_link, left_foot_link, cost=left_direction_cost,
-                gain=1.0, lm_damping=float(cfg["solver"]["task_lm_damping"]),
+                gain=direction_gain,
+                lm_damping=float(cfg["solver"]["task_lm_damping"]),
             )
         if right_direction_cost > 0.0:
             spatial_direction_tasks["right"] = RelativeDirectionTask(
                 pelvis_link, right_foot_link, cost=right_direction_cost,
-                gain=1.0, lm_damping=float(cfg["solver"]["task_lm_damping"]),
+                gain=direction_gain,
+                lm_damping=float(cfg["solver"]["task_lm_damping"]),
             )
 
     world_alignment = mapping_tasks.world_alignment
@@ -328,6 +344,10 @@ def prepare_primary(
     base_cost = float(joint_default.get("base_cost", 0.01))
     max_cost = float(joint_default.get("max_cost", 0.2))
     print(
+        "ANALYTIC JOINT TARGET:",
+        f"gain={analytic_gain:g}",
+    )
+    print(
         "TEMPORAL:",
         f"enabled, cost={settings.temporal_regularization_cost:g}"
         if settings.temporal_regularization_enabled and settings.temporal_regularization_cost > 0
@@ -335,7 +355,8 @@ def prepare_primary(
     )
     print(
         "SPATIAL Pelvis->Foot direction:",
-        f"enabled, left_cost={left_direction_cost:g}, right_cost={right_direction_cost:g}"
+        f"enabled, left_cost={left_direction_cost:g}, right_cost={right_direction_cost:g}, "
+        f"gain={direction_gain:g}"
         if pelvis_foot_enabled else "disabled",
     )
     print(

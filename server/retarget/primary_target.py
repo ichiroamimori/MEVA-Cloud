@@ -55,10 +55,12 @@ def build_primary_target(*, cfg: dict, repo_root: Path, output_path: Path) -> Pa
     interpolation_stop = None if requested_stop is None else requested_stop + 1
     if csv_path.suffix.lower() == ".bin":
         try:
-            from .viewer_data import FORMAT_VERSION, read_viewer_bin
+            from .viewer_data import FORMAT_VERSION, read_viewer_bin_blocks
         except ImportError:
-            from viewer_data import FORMAT_VERSION, read_viewer_bin
-        header, arrays = read_viewer_bin(csv_path)
+            from viewer_data import FORMAT_VERSION, read_viewer_bin_blocks
+        header, frame_arrays = read_viewer_bin_blocks(
+            csv_path, names={"source_frame"}
+        )
         if header.get("kind") != "meva" or int(header.get("format_version", 0)) < FORMAT_VERSION:
             raise ValueError("Compute requires a current MEVA binary")
         source_fps = float(header.get("fps") or source_fps)
@@ -73,15 +75,28 @@ def build_primary_target(*, cfg: dict, repo_root: Path, output_path: Path) -> Pa
         missing_segments = [name for name in physical_segments if name not in segment_index]
         if missing_segments:
             raise KeyError(f"Missing MEVA binary segments: {missing_segments}")
-        all_frames = np.asarray(arrays["source_frame"], dtype=np.int32)
+        all_frames = np.asarray(frame_arrays["source_frame"], dtype=np.int32)
         mask = all_frames >= interpolation_start
         if interpolation_stop is not None:
             mask &= all_frames < interpolation_stop
-        source_indices = all_frames[mask].astype(int).tolist()
-        source_quaternions_array = np.asarray(arrays["segment_quat"], dtype=np.float64)[
-            mask
-        ][:, [segment_index[name] for name in physical_segments], :]
-        source_positions = np.asarray(arrays["segment_pos"], dtype=np.float64)[mask]
+        selected_rows = np.flatnonzero(mask)
+        if len(selected_rows) == 0:
+            raise ValueError("MEVA source has no data rows in the selected frame range")
+        if len(selected_rows) > 1 and not np.all(np.diff(selected_rows) == 1):
+            raise ValueError("MEVA binary source frames are not stored contiguously")
+        row_start = int(selected_rows[0])
+        row_stop = int(selected_rows[-1]) + 1
+        _, arrays = read_viewer_bin_blocks(
+            csv_path,
+            names={"segment_quat", "segment_pos", "gcp"},
+            frame_start=row_start,
+            frame_stop=row_stop,
+        )
+        source_indices = all_frames[selected_rows].astype(int).tolist()
+        source_quaternions_array = np.asarray(
+            arrays["segment_quat"], dtype=np.float64
+        )[:, [segment_index[name] for name in physical_segments], :]
+        source_positions = np.asarray(arrays["segment_pos"], dtype=np.float64)
         xyz_arrays = {
             name: source_positions[:, segment_index[name], :]
             for name in MEVA_POSITION_COLUMN_INDICES
@@ -91,7 +106,7 @@ def build_primary_target(*, cfg: dict, repo_root: Path, output_path: Path) -> Pa
         missing_gcp = [name for name in MEVA_GCP_COLUMN_INDICES if name not in gcp_index]
         if missing_gcp:
             raise KeyError(f"Missing MEVA binary GCP channels: {missing_gcp}")
-        source_gcp_array = np.asarray(arrays["gcp"], dtype=np.float64)[mask]
+        source_gcp_array = np.asarray(arrays["gcp"], dtype=np.float64)
         gcp_arrays = {
             name: source_gcp_array[:, gcp_index[name]]
             for name in MEVA_GCP_COLUMN_INDICES

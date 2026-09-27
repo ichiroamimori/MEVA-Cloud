@@ -14,7 +14,10 @@ from server.retarget.main_calibration import (
     _free_joint_qpos_addr,
     _hinge_joints,
     _qpos_from_primary_frame,
-    preprocess_gcp,
+)
+from server.retarget.special_coordinate_targets import (
+    ground_contact_target_z as _target_z,
+    ground_contact_targets,
 )
 from server.retarget.primary_target import load_primary_target
 try:
@@ -51,15 +54,6 @@ def _saved_common_scale(primary: dict, fallback: float) -> float:
     if not np.isfinite(value) or value <= 0.0:
         raise ValueError("Primary Pelvis-Foot common scale is unavailable")
     return value
-
-
-def _target_z(base_z: np.ndarray, corrected_gcp: np.ndarray) -> np.ndarray:
-    """Apply one common Z translation per foot, preserving its four-point shape."""
-    base_z = np.asarray(base_z, dtype=np.float64)
-    corrected_gcp = np.asarray(corrected_gcp, dtype=np.float64)
-    minimum = np.min(base_z, axis=1)
-    target_minimum = (1.0 - corrected_gcp) * np.maximum(minimum, 0.0)
-    return base_z + (target_minimum - minimum)[:, None]
 
 
 def build_main_target(
@@ -213,28 +207,22 @@ def build_main_target(
             + scale * (meva_foot_z - meva_foot_to_ground_offset_m)
         )
         base_z[side] = robot_foot_base_z[:, None] + relative_z[side]
-        min_index[side] = np.argmin(base_z[side], axis=1).astype(np.int64)
         labels = list(contact_geometry[side]["labels"])
         ca = np.asarray(source[f"gcp_{side}_ca"], dtype=np.float64)
         ff = np.asarray(source[f"gcp_{side}_ff"], dtype=np.float64)
-        is_ca = np.asarray([labels[index].startswith("CA") for index in min_index[side]])
-        selected_raw[side] = np.where(is_ca, ca, ff)
-        smoothed[side], corrected[side], _ = preprocess_gcp(
-            selected_raw[side],
-            sampling_rate_hz=target_fps,
-            smoothing_ms=gcp_smoothing_ms,
-            min_offset=gcp_min_offset,
-            max_offset=gcp_max_offset,
-            power_number=gcp_power_number,
-        )
-        corrected[side] = np.clip(corrected[side], 0.0, 1.0)
-        geom_target_z[side] = _target_z(base_z[side], corrected[side])
         geom_target_xyz[side] = np.asarray(
             contact_geometry[side]["xyz"], dtype=np.float64
         ).copy()
         if geom_target_xyz[side].shape != (n, 4, 3):
             raise ValueError(f"Invalid {side} Foot support XYZ shape")
-        geom_target_xyz[side][:, :, 2] = geom_target_z[side]
+        geom_target_xyz[side][:, :, 2] = base_z[side]
+        (geom_target_xyz[side], min_index[side], selected_raw[side],
+         smoothed[side], corrected[side]) = ground_contact_targets(
+            geom_target_xyz[side], labels, ca, ff, fps=target_fps,
+            smoothing_ms=gcp_smoothing_ms, min_offset=gcp_min_offset,
+            max_offset=gcp_max_offset, power_number=gcp_power_number,
+        )
+        geom_target_z[side] = geom_target_xyz[side][:, :, 2]
 
     position_definitions: list[PositionTargetDefinition] = []
     position_xyz_parts: list[np.ndarray] = []
@@ -299,6 +287,10 @@ def build_main_target(
         right_gcp_raw=selected_raw["right"],
         left_gcp_smoothed=smoothed["left"],
         right_gcp_smoothed=smoothed["right"],
+        # Preserve both sensor channels so later special-coordinate processors
+        # can reselect CA/FF from their own input pose and apply their Config.
+        **{f"gcp_{side}_{part}": np.asarray(source[f"gcp_{side}_{part}"])
+           for side in ("left", "right") for part in ("ca", "ff")},
         left_min_geom_index=min_index["left"],
         right_min_geom_index=min_index["right"],
         left_geom_target_z=geom_target_z["left"],

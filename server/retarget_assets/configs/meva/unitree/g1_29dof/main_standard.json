@@ -629,7 +629,8 @@
     "pelvis_foot_direction": {
       "enabled": true,
       "left_cost": 0.7,
-      "right_cost": 0.7
+      "right_cost": 0.7,
+      "gain": 0.2
     }
   },
   "self_collision_avoidance": {

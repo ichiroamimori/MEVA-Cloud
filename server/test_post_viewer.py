@@ -90,6 +90,13 @@ class PostViewerTests(unittest.TestCase):
                     self.assertEqual(header["stage"], stage)
                     self.assertEqual(header["frame_count"], 3)
                     self.assertEqual(header["fps"], 30.0)
+                    self.assertEqual(len(header["foot_support_points"]), 8)
+                    self.assertEqual(
+                        [p["side"] for p in header["foot_support_points"]],
+                        ["left"] * 4 + ["right"] * 4,
+                    )
+                    block = next(b for b in header["blocks"] if b["name"] == "foot_support_point_pos")
+                    self.assertEqual(block["shape"], [3, 8, 3])
                     self.assertEqual(len(header["joint_names"]), len(dof))
                     self.assertEqual(
                         header["robot_skeleton"]["hide_parent_edges"],

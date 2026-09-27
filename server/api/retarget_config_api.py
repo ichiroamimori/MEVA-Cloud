@@ -251,7 +251,7 @@ def _blank_primary_config(variant: Any) -> dict[str, Any]:
         "root": {"position_mode": "keep_robot_initial", "position_cost": 100.0},
         "world_alignment": {"offset_quaternion_wxyz": [1.0, 0.0, 0.0, 0.0]},
         "mappings": [],
-        "analytic_joint_target": {"joint_weights": {}},
+        "analytic_joint_target": {"gain": 0.1, "joint_weights": {}},
         "joint_limit_avoidance": {
             "enabled": True, "enforce_hard_xml_limits": True,
             "default": {"limit_zone_percent": 5.0, "base_cost": 0.01,
@@ -276,6 +276,7 @@ def _blank_primary_config(variant: Any) -> dict[str, Any]:
         "spatial_constraints": {
             "pelvis_foot_direction": {
                 "enabled": False, "left_cost": 0.3, "right_cost": 0.3,
+                "gain": 0.2,
             }
         },
         "ground_contact_estimation": {

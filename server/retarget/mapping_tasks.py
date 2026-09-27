@@ -155,6 +155,9 @@ class ResolvedMappingTargets:
     directions_by_link: dict[str, np.ndarray]
 
 
+DEFAULT_RELATIVE_DIRECTION_GAIN = 0.2
+
+
 class RelativeDirectionTask(mink.Task):
     """Keep the world direction between two Body-fixed Robot points."""
 

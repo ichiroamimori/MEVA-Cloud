@@ -5,15 +5,26 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from server.managed_process import (
     ManagedProcessCancelled,
     ManagedProcessTimeout,
+    optional_timeout_from_env,
     run_managed_process,
 )
 
 
 class ManagedProcessTests(unittest.TestCase):
+    def test_optional_timeout_is_disabled_unless_positive(self) -> None:
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertIsNone(optional_timeout_from_env("TEST_TIMEOUT"))
+        for value in ("", "0", "-1"):
+            with patch.dict("os.environ", {"TEST_TIMEOUT": value}, clear=True):
+                self.assertIsNone(optional_timeout_from_env("TEST_TIMEOUT"))
+        with patch.dict("os.environ", {"TEST_TIMEOUT": "12.5"}, clear=True):
+            self.assertEqual(12.5, optional_timeout_from_env("TEST_TIMEOUT"))
+
     def test_cancellation_stops_a_silent_process(self) -> None:
         cancel = threading.Event()
         timer = threading.Timer(0.2, cancel.set)

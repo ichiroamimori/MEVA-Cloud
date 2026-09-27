@@ -24,6 +24,7 @@ from server.ik_contract import (
 from server.managed_process import (
     ManagedProcessCancelled,
     ManagedProcessTimeout,
+    optional_timeout_from_env,
     run_managed_process,
 )
 from server.robot_registry import apply_variant_to_runtime_config, resolve_variant
@@ -269,7 +270,7 @@ def run_python_ik(
             timeout_sec=(
                 timeout_sec
                 if timeout_sec is not None
-                else float(os.environ.get("MEVA_IK_JOB_TIMEOUT_SEC", "7200"))
+                else optional_timeout_from_env("MEVA_IK_JOB_TIMEOUT_SEC")
             ),
             line_callback=process_line,
             log_limit=1000,

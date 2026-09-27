@@ -76,6 +76,8 @@ class PostTargetTests(unittest.TestCase):
                     arrays.update({
                         f"{side}_pelvis_to_foot_direction": repeat(direction / np.linalg.norm(direction)),
                         f"{side}_gcp_corrected": np.ones(n),
+                        f"gcp_{side}_ca": np.ones(n),
+                        f"gcp_{side}_ff": np.ones(n),
                         f"{side}_min_geom_index": np.full(n, np.argmin(xyz[:, 2])),
                         f"{side}_geom_target_z": repeat(xyz[:, 2]),
                         f"{side}_geom_names": np.asarray(item.display_names),
@@ -106,6 +108,11 @@ class PostTargetTests(unittest.TestCase):
                 target = load_main_target(output)
                 self.assertEqual(target["position_target_xyz"].shape, (n, 10, 3))
                 np.testing.assert_allclose(target["initial_qpos"], repeat(runtime.initial_qpos))
+                for offset in (0, 4):
+                    np.testing.assert_allclose(
+                        target["position_target_xyz"][:, offset:offset + 4, 2].min(axis=1),
+                        0.0, atol=1e-12,
+                    )
                 np.testing.assert_allclose(target["position_target_xyz"][0], target["position_target_xyz"][-1])
                 prepared = preparation.solver_frame_specs[1].prepare(preparation.initial_configuration)
                 self.assertEqual(sum(isinstance(task, BodyPointPositionTask) for task in prepared.tasks), 10)
@@ -178,8 +185,21 @@ class PostTargetTests(unittest.TestCase):
             prepared = preparation.solver_frame_specs[0].prepare(preparation.initial_configuration)
             tasks = [task for task in prepared.tasks if isinstance(task, BodyPointPositionTask)]
             self.assertEqual(len(tasks), 10)
+            for task in tasks[:8]:
+                np.testing.assert_allclose(task.cost, [0, 0, 1])
             for task in tasks[-2:]:
                 np.testing.assert_allclose(task.compute_error(preparation.initial_configuration), 0, atol=1e-12)
+            cfg["main"]["gcp_power_number"] = 1.0 if cfg["main"].get("gcp_power_number") != 1.0 else 2.0
+            changed_path = Path(directory) / "changed_ground_target.npz"
+            build_post_target(repo_root=root, output_path=changed_path,
+                main_motion_path=motion_path, main_target_path=target_path, cfg=cfg, spec=spec)
+            changed = load_main_target(changed_path)
+            np.testing.assert_array_equal(changed["initial_qpos"], target["initial_qpos"])
+            np.testing.assert_array_equal(changed["position_target_xyz"][:, 8:], target["position_target_xyz"][:, 8:])
+            np.testing.assert_array_equal(changed["position_target_xyz"][:, :8, :2], target["position_target_xyz"][:, :8, :2])
+            self.assertGreater(float(np.max(np.abs(
+                changed["position_target_xyz"][:, :8, 2] - target["position_target_xyz"][:, :8, 2]
+            ))), 1e-6)
         self.assertEqual(before, [hashlib.sha256(path.read_bytes()).digest() for path in inputs])
 
     def test_first_ratio_contact_position(self):

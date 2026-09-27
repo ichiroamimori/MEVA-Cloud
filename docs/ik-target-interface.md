@@ -8,6 +8,12 @@ The interface is used by Main IK Foot support-point position control and by Post
 
 ## Architecture
 
+Terminology and the boundaries of special coordinate preprocessing and
+postprocessing are defined in
+[Special Coordinate Processing](special-coordinate-processing.md).
+The `Post` stage is not synonymous with postprocessing. This document defines
+the input boundary of Common IK; it does not describe the whole final-output pipeline.
+
 Primary and Main remain separate processing stages because their **target-generation preprocessing is different**.  Main may require Primary results, GCP processing, Pelvis-Foot fitting, scale conversion, and Robot FK before its final targets are known.
 
 The IK calculation itself MUST use the common solver path.
@@ -26,6 +32,14 @@ Common IK preparation
         v
 Common Mink IK solver
 ```
+
+Ground Contact and relative contact (clapping) are categorized as **special
+coordinate calculations**. They generate World XYZ position targets before IK;
+Config supplies the corresponding weights independently. Common IK has no
+Ground Contact or clap-specific target-generation logic. In Post, Main motion
+provides the initial pose and source trajectory, not an implicit position
+constraint. Post Ground Contact uses the same calculation as Main, with raw
+CA/FF channels and Post GCP settings. See `docs/post-relative-contact.md`.
 
 Each solver-facing target NPZ MUST contain all per-frame numeric values required to build its IK tasks, including `initial_qpos`.  Main IK preparation MUST NOT reopen Primary motion merely to reconstruct solver targets or initial qpos.  Post builds a new target snapshot from the completed Main result before invoking the same Common IK preparation.
 

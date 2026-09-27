@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
+import os
 import re
 import shutil
 import traceback
@@ -14,7 +16,13 @@ from pathlib import Path
 
 import numpy as np
 
-from server.retarget.ik_solver import IKSequenceFailure, extract_output, hinge_info, solve_ik_sequence
+from server.retarget.ik_solver import (
+    IKSequenceFailure,
+    IKSequenceResult,
+    extract_output,
+    hinge_info,
+    solve_ik_sequence,
+)
 from server.retarget.main_calibration import CalibrationSettings
 from server.retarget.main_input_diagnostics import (
     build_primary_post_diagnostics,
@@ -27,9 +35,168 @@ from server.retarget.primary_viewer import write_primary_viewer
 from server.retarget.validation_data import write_stage_validation_artifacts
 
 
+PRIMARY_CHECKPOINT_SOLVER_REVISION = "primary-nonlinear-task-gains-v1"
+
+
 def load_json(path: Path):
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def _target_content_sha256(path: Path) -> str:
+    """Hash NPZ array contents without depending on ZIP timestamps."""
+    digest = hashlib.sha256()
+    with np.load(path, allow_pickle=False) as archive:
+        for name in sorted(archive.files):
+            value = np.ascontiguousarray(archive[name])
+            digest.update(name.encode("utf-8"))
+            digest.update(value.dtype.str.encode("ascii"))
+            digest.update(np.asarray(value.shape, dtype=np.int64).tobytes())
+            digest.update(value.tobytes(order="C"))
+    return digest.hexdigest()
+
+
+def _checkpoint_config_sha256(cfg: dict) -> str:
+    stable = json.loads(json.dumps(cfg))
+    stable.pop("run_status", None)
+    output = stable.get("output")
+    if isinstance(output, dict):
+        output.pop("overwrite_existing", None)
+    encoded = json.dumps(
+        stable, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _write_primary_checkpoint(
+    path: Path, *, cfg: dict, target_sha256: str, completed: int,
+    result: IKSequenceResult,
+) -> None:
+    keys = list(result.diagnostic_values_by_key)
+    values = np.column_stack([
+        np.asarray(result.diagnostic_values_by_key[key], dtype=np.float64)
+        for key in keys
+    ]) if keys else np.empty((completed, 0), dtype=np.float64)
+    collision = list(result.collision_backtracking_rows)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("wb") as stream:
+        np.savez_compressed(
+            stream,
+            schema_version=np.asarray("1.0"),
+            solver_revision=np.asarray(PRIMARY_CHECKPOINT_SOLVER_REVISION),
+            completed=np.asarray(completed, dtype=np.int32),
+            config_sha256=np.asarray(_checkpoint_config_sha256(cfg)),
+            target_sha256=np.asarray(target_sha256),
+            qpos=np.asarray(result.qpos, dtype=np.float64),
+            diagnostics=np.asarray(result.diagnostics, dtype=np.float64),
+            diagnostic_keys=np.asarray(keys, dtype=np.str_),
+            diagnostic_values=values,
+            collision_was_blocked=np.asarray([
+                bool(row.get("was_blocked", False)) for row in collision
+            ], dtype=np.uint8),
+            collision_blocked=np.asarray([
+                bool(row.get("collision_blocked", False)) for row in collision
+            ], dtype=np.uint8),
+            collision_blocked_iterations=np.asarray([
+                int(row.get("blocked_iterations", 0)) for row in collision
+            ], dtype=np.int32),
+            collision_final_step_scale=np.asarray([
+                float(row.get("final_step_scale", 1.0)) for row in collision
+            ], dtype=np.float64),
+            collision_final_gain=np.asarray([
+                float(row.get("final_gain", 0.0)) for row in collision
+            ], dtype=np.float64),
+            collision_final_max_joint_delta_deg=np.asarray([
+                float(row.get("final_max_joint_delta_deg", 0.0))
+                for row in collision
+            ], dtype=np.float64),
+            collision_final_max_target_error=np.asarray([
+                float(row.get("final_max_target_error", 0.0))
+                for row in collision
+            ], dtype=np.float64),
+        )
+    os.replace(temporary, path)
+
+
+def _load_primary_checkpoint(
+    path: Path, *, cfg: dict, target_sha256: str, diagnostic_keys: list[str],
+    frame_count: int,
+) -> IKSequenceResult | None:
+    if not path.is_file():
+        return None
+    try:
+        with np.load(path, allow_pickle=False) as archive:
+            if str(archive["solver_revision"].item()) != PRIMARY_CHECKPOINT_SOLVER_REVISION:
+                print(
+                    "Primary checkpoint ignored: solver implementation changed",
+                    flush=True,
+                )
+                return None
+            if str(archive["config_sha256"].item()) != _checkpoint_config_sha256(cfg):
+                print("Primary checkpoint ignored: Config changed", flush=True)
+                return None
+            if str(archive["target_sha256"].item()) != target_sha256:
+                print("Primary checkpoint ignored: target changed", flush=True)
+                return None
+            completed = int(archive["completed"].item())
+            qpos = np.asarray(archive["qpos"], dtype=np.float64)
+            diagnostics = np.asarray(archive["diagnostics"], dtype=np.float64)
+            stored_keys = [str(value) for value in archive["diagnostic_keys"].tolist()]
+            values = np.asarray(archive["diagnostic_values"], dtype=np.float64)
+            if (
+                completed <= 0 or completed > frame_count
+                or qpos.shape[0] != completed
+                or diagnostics.shape != (completed, 6)
+                or stored_keys != list(diagnostic_keys)
+                or values.shape != (completed, len(stored_keys))
+            ):
+                raise ValueError("checkpoint arrays have inconsistent shapes")
+            collision_arrays = {
+                name: np.asarray(archive[name])
+                for name in (
+                    "collision_was_blocked", "collision_blocked",
+                    "collision_blocked_iterations", "collision_final_step_scale",
+                    "collision_final_gain", "collision_final_max_joint_delta_deg",
+                    "collision_final_max_target_error",
+                )
+            }
+            if any(len(value) != completed for value in collision_arrays.values()):
+                raise ValueError("checkpoint collision arrays have inconsistent lengths")
+    except (OSError, KeyError, ValueError) as exc:
+        print(f"Primary checkpoint ignored: {type(exc).__name__}: {exc}", flush=True)
+        return None
+    collision_rows = [{
+        "output_frame": index,
+        "source_frame": int(diagnostics[index, 0]),
+        "was_blocked": bool(collision_arrays["collision_was_blocked"][index]),
+        "collision_blocked": bool(collision_arrays["collision_blocked"][index]),
+        "blocked_iterations": int(collision_arrays["collision_blocked_iterations"][index]),
+        "final_step_scale": float(collision_arrays["collision_final_step_scale"][index]),
+        "final_gain": float(collision_arrays["collision_final_gain"][index]),
+        "final_max_joint_delta_deg": float(
+            collision_arrays["collision_final_max_joint_delta_deg"][index]
+        ),
+        "final_max_target_error": float(
+            collision_arrays["collision_final_max_target_error"][index]
+        ),
+        "blocking_pairs": [],
+    } for index in range(completed)]
+    print(f"Primary checkpoint: resuming at {completed} / {frame_count}", flush=True)
+    return IKSequenceResult(
+        qpos=qpos,
+        diagnostics=[tuple(row) for row in diagnostics.tolist()],
+        diagnostic_rows=[],
+        diagnostic_values_by_key={
+            key: values[:, index].tolist()
+            for index, key in enumerate(stored_keys)
+        },
+        iteration_diagnostic_values=None,
+        iteration_joint_deltas=None,
+        iteration_joint_delta_rows=None,
+        acceleration_soft_limit_rows=None,
+        diagnostic_hinges=None,
+        collision_backtracking_rows=collision_rows,
+    )
 
 
 def repo_root_from(path: Path):
@@ -447,7 +614,7 @@ def _write_primary_outputs(*, config_path, cfg, preparation, result, iteration_d
 
 def _write_primary_failure_outputs(
     *, config_path: Path, cfg: dict, preparation, failure: IKSequenceFailure,
-    initial_q: np.ndarray,
+    initial_q: np.ndarray, checkpoint_path: Path | None = None,
 ) -> Path:
     run_id = str(cfg["output"]["run_id"])
     run = next_run_dir(
@@ -586,6 +753,8 @@ def _write_primary_failure_outputs(
         )) + "\n",
         encoding="utf-8",
     )
+    if checkpoint_path is not None and checkpoint_path.is_file():
+        shutil.copy2(checkpoint_path, run / checkpoint_path.name)
     preparation.primary_target_path.unlink(missing_ok=True)
     print(f"Primary partial viewer: {run / f'{run_id}_primary_viewer.bin'}", flush=True)
     print(f"Primary error log: {run / f'{run_id}_error.log'}", flush=True)
@@ -611,6 +780,23 @@ def main(config_path: Path, iteration_diagnostics: bool = False):
         primary_target_path=primary_target_path,
         iteration_diagnostics=iteration_diagnostics,
     )
+    checkpoint_path = config_path.parent / f"{run_id}_primary_checkpoint.npz"
+    target_sha256 = _target_content_sha256(primary_target_path)
+    checkpoint_enabled = not (
+        iteration_diagnostics
+        or bool(cfg.get("output", {}).get("save_debug_artifacts", False))
+    )
+    resume_result = (
+        None
+        if not checkpoint_enabled
+        else _load_primary_checkpoint(
+            checkpoint_path,
+            cfg=cfg,
+            target_sha256=target_sha256,
+            diagnostic_keys=preparation.diagnostic_keys,
+            frame_count=len(preparation.frame_specs),
+        )
+    )
     initial_q = preparation.initial_configuration.q.copy()
     try:
         result = solve_ik_sequence(
@@ -619,20 +805,35 @@ def main(config_path: Path, iteration_diagnostics: bool = False):
             frame_specs=preparation.frame_specs,
             solver_settings=preparation.solver_settings,
             diagnostic_keys=preparation.diagnostic_keys,
+            resume_result=resume_result,
+            checkpoint_callback=(
+                None
+                if not checkpoint_enabled
+                else lambda completed, partial: _write_primary_checkpoint(
+                    checkpoint_path,
+                    cfg=cfg,
+                    target_sha256=target_sha256,
+                    completed=completed,
+                    result=partial,
+                )
+            ),
         )
     except IKSequenceFailure as failure:
         _write_primary_failure_outputs(
             config_path=config_path, cfg=cfg, preparation=preparation,
             failure=failure, initial_q=initial_q,
+            checkpoint_path=checkpoint_path,
         )
         raise RuntimeError(str(failure)) from failure
-    return _write_primary_outputs(
+    output = _write_primary_outputs(
         config_path=config_path,
         cfg=cfg,
         preparation=preparation,
         result=result,
         iteration_diagnostics=iteration_diagnostics,
     )
+    checkpoint_path.unlink(missing_ok=True)
+    return output
 
 
 if __name__ == "__main__":

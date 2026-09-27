@@ -648,6 +648,8 @@ def solve_ik_sequence(
     frame_specs: list[IKFrameSpec],
     solver_settings: SolverSettings,
     diagnostic_keys: list[str],
+    resume_result: IKSequenceResult | None = None,
+    checkpoint_callback: Callable[[int, IKSequenceResult], None] | None = None,
 ) -> IKSequenceResult:
     """Solve one ordered output sequence while retaining inter-frame state."""
     _validate_settings(solver_settings)
@@ -745,19 +747,45 @@ def solve_ik_sequence(
         if not np.isfinite(collision_task_gain) or not 0.0 < collision_task_gain <= 1.0:
             raise ValueError("self_collision_avoidance.damping.gain must be in (0, 1]")
 
-    qpos = []
-    diag = []
-    diagnostic_rows = []
-    diagnostic_values_by_key = {key: [] for key in diagnostic_keys}
+    if resume_result is None:
+        qpos: list[np.ndarray] = []
+        diag: list[tuple] = []
+        diagnostic_rows: list[dict[str, Any]] = []
+        diagnostic_values_by_key = {key: [] for key in diagnostic_keys}
+        collision_backtracking_rows: list[dict[str, Any]] = []
+    else:
+        qpos = [np.asarray(q, dtype=float).copy() for q in resume_result.qpos]
+        diag = list(resume_result.diagnostics)
+        diagnostic_rows = list(resume_result.diagnostic_rows)
+        diagnostic_values_by_key = {
+            key: list(resume_result.diagnostic_values_by_key.get(key, []))
+            for key in diagnostic_keys
+        }
+        collision_backtracking_rows = list(
+            resume_result.collision_backtracking_rows
+        )
+        completed_lengths = {
+            len(qpos), len(diag), len(collision_backtracking_rows),
+            *(len(values) for values in diagnostic_values_by_key.values()),
+        }
+        if len(completed_lengths) != 1 or len(qpos) > len(frame_specs):
+            raise ValueError("IK checkpoint frame counts are inconsistent")
+        if qpos:
+            if qpos[-1].shape != (model.nq,):
+                raise ValueError("IK checkpoint qpos shape does not match the model")
+            conf.update(q=qpos[-1])
     hinges = [(name, qadr) for _, name, qadr, _, _, _, _ in hinge_info(model)]
 
     iteration_values = None
     iteration_joint_deltas = None
     iteration_joint_delta_rows = None
     acceleration_soft_limit_rows = None
-    collision_backtracking_rows: list[dict[str, Any]] = []
     diagnostic_hinges = None
     if solver_settings.iteration_diagnostics:
+        if qpos:
+            raise ValueError(
+                "Iteration diagnostics cannot resume from a compact checkpoint"
+            )
         iteration_values = {
             i: {key: [] for key in diagnostic_keys}
             for i in range(solver_settings.max_iterations + 1)
@@ -770,10 +798,15 @@ def solve_ik_sequence(
         iteration_joint_delta_rows = []
         acceleration_soft_limit_rows = []
 
-    first_source = frame_specs[0].source_frame if frame_specs else 0
-    print(f"[0/{len(frame_specs)}] frame {first_source}")
+    completed_before_start = len(qpos)
+    first_source = (
+        frame_specs[completed_before_start].source_frame
+        if completed_before_start < len(frame_specs)
+        else (frame_specs[-1].source_frame if frame_specs else 0)
+    )
+    print(f"[{completed_before_start}/{len(frame_specs)}] frame {first_source}")
 
-    q_history: list[np.ndarray] = []
+    q_history: list[np.ndarray] = [q.copy() for q in qpos[-2:]]
 
     def current_result() -> IKSequenceResult:
         return IKSequenceResult(
@@ -789,7 +822,8 @@ def solve_ik_sequence(
             collision_backtracking_rows=collision_backtracking_rows,
         )
 
-    for output_index, frame_spec in enumerate(frame_specs):
+    for output_index in range(completed_before_start, len(frame_specs)):
+        frame_spec = frame_specs[output_index]
         source_frame = int(frame_spec.source_frame)
         q_previous = conf.q.copy() if output_index > 0 else None
         if frame_spec.initial_q is not None:
@@ -1034,6 +1068,8 @@ def solve_ik_sequence(
         ))
         completed = output_index + 1
         if completed % 50 == 0 or completed == len(frame_specs):
+            if checkpoint_callback is not None:
+                checkpoint_callback(completed, current_result())
             print(f"[{completed}/{len(frame_specs)}] frame {source_frame}")
 
     return current_result()

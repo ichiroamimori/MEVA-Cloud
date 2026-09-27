@@ -18,6 +18,15 @@ class ManagedProcessTimeout(RuntimeError):
     pass
 
 
+def optional_timeout_from_env(name: str) -> float | None:
+    """Return a positive configured timeout; missing, blank, or zero disables it."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return None
+    value = float(raw)
+    return value if value > 0.0 else None
+
+
 def terminate_process_tree(process: subprocess.Popen[str]) -> None:
     """Best-effort termination of the fixed IK subprocess and its children."""
     if process.poll() is not None:

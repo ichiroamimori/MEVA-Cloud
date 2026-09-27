@@ -155,6 +155,14 @@
         ]
       }
     },
+    "retarget_assets": {
+      "meva_offsets": {
+        "policy": "approved",
+        "file": "retarget_assets/meva/approved_offsets.json",
+        "hash_algorithm": "canonical-json-sha256-v1",
+        "sha256": "56bcd6aa4c6d862eb71d66e3543a95b7a63f85560831bec95f4bb34e59adfe1c"
+      }
+    },
     "retargeting": {
       "landmarks": {
         "pelvis_reference": {
@@ -607,7 +615,7 @@
     "dt_s": 0.02,
     "global_damping": 1e-08,
     "task_lm_damping": 1e-06,
-    "max_iterations_per_frame": 500,
+    "max_iterations_per_frame": 100,
     "convergence_joint_delta_deg": 0.01,
     "convergence_consecutive_iterations": 2,
     "position_orientation_scale_mm_per_deg": 5
@@ -630,7 +638,8 @@
     "pelvis_foot_direction": {
       "enabled": true,
       "left_cost": 0.7,
-      "right_cost": 0.7
+      "right_cost": 0.7,
+      "gain": 0.2
     }
   },
   "self_collision_avoidance": {
@@ -1287,6 +1296,7 @@
     ]
   },
   "analytic_joint_target": {
+    "gain": 0.1,
     "joint_weights": {
       "waist_yaw_joint": 0.8,
       "waist_roll_joint": 0.8,
@@ -1312,7 +1322,7 @@
     }
   },
   "scope": "xenoma_standard",
-  "config_id": "cfg_c76603b5b124462aaa4af8a2d844949b",
+  "config_id": "cfg_ac8403e232314408a6ce3c0c2f83495f",
   "display_name": "Primary Standard",
   "owner_id": null,
   "target_robot": {
@@ -1320,11 +1330,11 @@
     "robot_id": "g1",
     "variant": "g1_29dof"
   },
-  "version": 2,
+  "version": 3,
   "created_by": "Xenoma_Admin_01",
-  "source_config_id": "cfg_xenoma_g1_29dof_primary_standard",
-  "created_at": "2026-09-13T05:44:22.054001+00:00",
-  "updated_at": "2026-09-13T05:44:22.054001+00:00",
+  "source_config_id": "cfg_c76603b5b124462aaa4af8a2d844949b",
+  "created_at": "2026-09-26T16:21:33.629404+00:00",
+  "updated_at": "2026-09-26T16:21:33.629404+00:00",
   "status": "active",
   "standard_key": "unitree_g1_29dof_primary"
 }

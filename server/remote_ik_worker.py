@@ -24,6 +24,7 @@ from server.ik_contract import (
     write_result_archive,
 )
 from server.ik_execution import IKExecutionError, run_python_ik
+from server.managed_process import optional_timeout_from_env
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +33,7 @@ MAX_ARCHIVE_BYTES = int(os.environ.get("MEVA_IK_MAX_ARCHIVE_BYTES", str(2 * 1024
 MAX_UNCOMPRESSED_BYTES = int(
     os.environ.get("MEVA_IK_MAX_UNCOMPRESSED_BYTES", str(4 * 1024**3))
 )
-JOB_TIMEOUT_SEC = float(os.environ.get("MEVA_IK_JOB_TIMEOUT_SEC", "7200"))
+JOB_TIMEOUT_SEC = optional_timeout_from_env("MEVA_IK_JOB_TIMEOUT_SEC")
 JOB_TTL_SEC = float(os.environ.get("MEVA_IK_JOB_TTL_SEC", str(7 * 24 * 3600)))
 LOGGER = logging.getLogger("meva.remote_ik")
 

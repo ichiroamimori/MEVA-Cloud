@@ -27,6 +27,7 @@ from server.retarget.viewer_data import (
     _serialize_bin,
     generate_meva_viewer_bin,
     read_viewer_bin,
+    read_viewer_bin_blocks,
 )
 from server.retarget.meva_schema import (
     MEVA_GCP_COLUMN_INDICES,
@@ -92,6 +93,26 @@ class ServiceDesignTests(unittest.TestCase):
         self.assertEqual(header["format_version"], FORMAT_VERSION)
         self.assertEqual(header["capsule_id"], "2609130042")
         self.assertNotIn("bvh_bytes", arrays)
+
+    def test_current_bin_can_read_selected_blocks_and_frames(self) -> None:
+        source_frame = np.arange(8, dtype=np.int32)
+        segment_pos = np.arange(8 * 2 * 3, dtype=np.float32).reshape(8, 2, 3)
+        payload = _serialize_bin(
+            {"kind": "meva", "capsule_id": "2609130042"},
+            {
+                "source_frame": source_frame,
+                "segment_pos": segment_pos,
+                "unused": np.ones((8, 100), dtype=np.float32),
+            },
+        )
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / "motion.bin"
+            path.write_bytes(payload)
+            _, arrays = read_viewer_bin_blocks(
+                path, names={"segment_pos"}, frame_start=2, frame_stop=5,
+            )
+        self.assertEqual({"segment_pos"}, set(arrays))
+        np.testing.assert_array_equal(segment_pos[2:5], arrays["segment_pos"])
 
     def test_legacy_bin_remains_readable(self) -> None:
         header = {"format_version": 1, "kind": "meva", "blocks": []}
