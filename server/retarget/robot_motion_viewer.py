@@ -199,6 +199,7 @@ def load_viewer_motion(
     path: Path,
     *,
     root_rot_order: RootRotationOrder | None = None,
+    minimal: bool = False,
 ) -> MotionData:
     """Load and validate canonical NPZ or trusted GMR-compatible PKL motion."""
     resolved = path.resolve()
@@ -206,7 +207,11 @@ def load_viewer_motion(
         raise FileNotFoundError(f"Motion file not found: {resolved}")
     if resolved.suffix.lower() not in {".pkl", ".npz"}:
         raise ValueError("Motion file must use .pkl or .npz")
-    raw = load_motion(resolved)
+    raw = load_motion(resolved, fields={
+        "fps", "root_pos", "root_rot", "dof_pos", "root_rot_order",
+        "joint_names", "source_frame_nearest", "source_frame_indices",
+        "schema_version",
+    } if minimal else None)
     required = ("fps", "root_pos", "root_rot", "dof_pos")
     missing = [key for key in required if key not in raw]
     if missing:

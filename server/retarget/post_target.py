@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
 """Generate Post-stage relative-contact position targets from a Main result.
 
-This module intentionally knows about the *meaning* of a relative-contact event
-(e.g. a clap).  Common IK does not: it only receives canonical body-point World
-XYZ targets plus Config XYZ weights.
+Own the shared Main FK pass, Ground Contact and generic target artifact.
+Relative Contact computation lives in post_relative_contact; Common IK receives
+only canonical body-point World XYZ targets plus Config XYZ weights.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import csv
 from pathlib import Path
 from typing import Any
@@ -26,16 +25,16 @@ from server.retarget.primary_target import load_primary_target
 from server.retarget.special_coordinate_targets import ground_contact_targets
 from server.retarget.motion_io import load_motion
 from server.retarget.position_targets import (
-    ORIGIN_POINT_NAME,
     PositionTargetDefinition,
     position_target_arrays,
 )
 from server.retarget.robot_runtime_definition import (
     load_robot_runtime_definition_for_config,
 )
-
-
-POST_SPEC_SCHEMA_VERSION = "1.1"
+from server.retarget.post_relative_contact import (
+    POST_SPEC_SCHEMA_VERSION, EntityDefinition, RelativeContactTargets, _entity, _entity_world,
+    _finite_xyz, _parse_spec, generate_relative_contact_targets,
+)
 
 
 def _ground_contact_source(base_target: dict, main_target_path: Path) -> dict:
@@ -59,236 +58,6 @@ def _ground_contact_source(base_target: dict, main_target_path: Path) -> dict:
     return {key: np.asarray(source[key]) for key in keys}
 
 
-@dataclass(frozen=True)
-class EntityDefinition:
-    kind: str
-    name: str
-    body_name: str
-    body_id: int
-    point_name: str
-    local_position: np.ndarray
-    geom_id: int | None = None
-
-    @property
-    def key(self) -> tuple[str, str]:
-        return (self.body_name, self.point_name)
-
-
-@dataclass(frozen=True)
-class ResolvedEvent:
-    requested_frame: int
-    output_frame: int
-    source_frame: float
-    first_ratio: float
-
-
-def _finite_xyz(value: Any, field: str) -> np.ndarray:
-    arr = np.asarray(value, dtype=np.float64)
-    if arr.shape != (3,) or not np.all(np.isfinite(arr)):
-        raise ValueError(f"{field} must contain three finite values")
-    return arr
-
-
-def _ratio(value: Any, field: str) -> float:
-    ratio = float(value)
-    if not np.isfinite(ratio) or not 0.0 <= ratio <= 1.0:
-        raise ValueError(f"{field} must be a finite value in 0..1")
-    return ratio
-
-
-def _quat_wxyz_to_matrix(value: Any) -> np.ndarray:
-    quat = np.asarray(value, dtype=np.float64)
-    if quat.shape != (4,) or not np.all(np.isfinite(quat)):
-        raise ValueError("GEOM quaternion must contain four finite values")
-    norm = float(np.linalg.norm(quat))
-    if norm <= 1e-12:
-        raise ValueError("GEOM quaternion is degenerate")
-    w, x, y, z = quat / norm
-    return np.asarray([
-        [1.0 - 2.0 * (y*y + z*z), 2.0 * (x*y - z*w), 2.0 * (x*z + y*w)],
-        [2.0 * (x*y + z*w), 1.0 - 2.0 * (x*x + z*z), 2.0 * (y*z - x*w)],
-        [2.0 * (x*z - y*w), 2.0 * (y*z + x*w), 1.0 - 2.0 * (x*x + y*y)],
-    ], dtype=np.float64)
-
-
-def _entity(model: mujoco.MjModel, raw: Any, label: str) -> EntityDefinition:
-    if not isinstance(raw, dict):
-        raise ValueError(f"{label} must be an object")
-    kind = str(raw.get("type") or "").strip().lower()
-    name = str(raw.get("name") or "").strip()
-    local_xyz = _finite_xyz(raw.get("local_xyz_m", [0.0, 0.0, 0.0]), f"{label}.local_xyz_m")
-    if kind not in {"link", "geom"} or not name:
-        raise ValueError(f"{label} requires type=link|geom and a name")
-    if kind == "link":
-        body_id = int(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name))
-        if body_id < 0:
-            raise ValueError(f"{label} Link not found: {name}")
-        is_origin = bool(np.allclose(local_xyz, 0.0, atol=0.0, rtol=0.0))
-        return EntityDefinition(
-            kind=kind,
-            name=name,
-            body_name=name,
-            body_id=body_id,
-            point_name=ORIGIN_POINT_NAME if is_origin else f"{label}_contact",
-            local_position=local_xyz.copy(),
-        )
-
-    geom_id = int(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, name))
-    if geom_id < 0:
-        raise ValueError(f"{label} GEOM not found or unnamed: {name}")
-    body_id = int(model.geom_bodyid[geom_id])
-    body_name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, body_id)
-    if not body_name:
-        raise ValueError(f"{label} GEOM has no named parent Body: {name}")
-    geom_rotation_in_body = _quat_wxyz_to_matrix(model.geom_quat[geom_id])
-    body_local_position = (
-        np.asarray(model.geom_pos[geom_id], dtype=np.float64)
-        + geom_rotation_in_body @ local_xyz
-    )
-    is_geom_origin = bool(np.allclose(local_xyz, 0.0, atol=0.0, rtol=0.0))
-    return EntityDefinition(
-        kind=kind,
-        name=name,
-        body_name=str(body_name),
-        body_id=body_id,
-        point_name=name if is_geom_origin else f"{label}_contact",
-        local_position=body_local_position,
-        geom_id=geom_id,
-    )
-
-
-def _entity_world(data: mujoco.MjData, entity: EntityDefinition) -> np.ndarray:
-    body_position = np.asarray(data.xpos[entity.body_id], dtype=np.float64)
-    body_rotation = np.asarray(data.xmat[entity.body_id], dtype=np.float64).reshape(3, 3)
-    return body_position + body_rotation @ entity.local_position
-
-
-def _resolve_frame(
-    requested: int,
-    *,
-    frame_space: str,
-    source_frames: np.ndarray,
-    frame_count: int,
-    field: str,
-) -> int:
-    requested = int(requested)
-    if frame_space == "output":
-        if not 0 <= requested < frame_count:
-            raise ValueError(f"{field} is outside output frame range: {requested}")
-        return requested
-    if frame_space != "source":
-        raise ValueError("frame_space must be 'source' or 'output'")
-    if len(source_frames) != frame_count:
-        raise ValueError("Main source-frame timeline length mismatch")
-    lo = float(np.min(source_frames))
-    hi = float(np.max(source_frames))
-    if requested < lo or requested > hi:
-        raise ValueError(
-            f"{field} is outside source frame range {lo:g}..{hi:g}: {requested}"
-        )
-    return int(np.argmin(np.abs(source_frames - float(requested))))
-
-
-def _parse_spec(
-    spec: dict[str, Any], *, source_frames: np.ndarray, frame_count: int
-) -> tuple[int, int, list[ResolvedEvent], bool, str]:
-    if str(spec.get("schema_version") or "") != POST_SPEC_SCHEMA_VERSION:
-        raise ValueError(
-            f"Post spec schema_version must be {POST_SPEC_SCHEMA_VERSION}"
-        )
-    generator = str(spec.get("generator") or "relative_contact").strip().lower()
-    if generator not in {"relative_contact", "clap"}:
-        raise ValueError("Post spec generator must be relative_contact or clap")
-    frame_space = str(spec.get("frame_space") or "source").strip().lower()
-    start = _resolve_frame(
-        spec.get("start_frame"), frame_space=frame_space,
-        source_frames=source_frames, frame_count=frame_count, field="start_frame",
-    )
-    end = _resolve_frame(
-        spec.get("end_frame"), frame_space=frame_space,
-        source_frames=source_frames, frame_count=frame_count, field="end_frame",
-    )
-    if start >= end:
-        raise ValueError("Post start_frame must resolve before end_frame")
-    default_first_ratio = _ratio(spec.get("first_ratio", 0.5), "first_ratio")
-    raw_events = spec.get("events")
-    if not isinstance(raw_events, list) or not raw_events:
-        raise ValueError("Post spec requires at least one event")
-    events: list[ResolvedEvent] = []
-    seen_output: set[int] = set()
-    for raw in raw_events:
-        if not isinstance(raw, dict):
-            raise ValueError("Each Post event must be an object")
-        requested = int(raw.get("frame"))
-        output = _resolve_frame(
-            requested, frame_space=frame_space, source_frames=source_frames,
-            frame_count=frame_count, field="event.frame",
-        )
-        if not start < output < end:
-            raise ValueError("Every Post event must resolve strictly inside start/end")
-        if output in seen_output:
-            raise ValueError(
-                "Two Post event frames resolve to the same output frame; choose wider spacing"
-            )
-        seen_output.add(output)
-        first_ratio = _ratio(raw.get("first_ratio", default_first_ratio), "event.first_ratio")
-        events.append(ResolvedEvent(
-            requested_frame=requested,
-            output_frame=output,
-            source_frame=float(source_frames[output]),
-            first_ratio=first_ratio,
-        ))
-    events.sort(key=lambda item: item.output_frame)
-    debug_csv = bool(spec.get("debug_csv", False))
-    return start, end, events, debug_csv, frame_space
-
-
-def _contact_corrections(
-    first_world: np.ndarray, second_world: np.ndarray, first_ratio: float
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return contact World XYZ and the two corrections for one event.
-
-    first_ratio=0 keeps the second point fixed; first_ratio=1 keeps the first
-    point fixed; 0.5 meets at the original midpoint.
-    """
-    p_first = _finite_xyz(first_world, "first_world")
-    p_second = _finite_xyz(second_world, "second_world")
-    ratio = _ratio(first_ratio, "first_ratio")
-    contact = ratio * p_first + (1.0 - ratio) * p_second
-    return contact, contact - p_first, contact - p_second
-
-
-def _piecewise_linear_correction(
-    frame_count: int,
-    *,
-    start: int,
-    end: int,
-    events: list[ResolvedEvent],
-    event_values: np.ndarray,
-) -> np.ndarray:
-    """Interpolate correction, not absolute position, through one knot sequence."""
-    event_values = np.asarray(event_values, dtype=np.float64)
-    if event_values.shape != (len(events), 3):
-        raise ValueError("Event correction array shape mismatch")
-    knots = [start] + [event.output_frame for event in events] + [end]
-    values = np.vstack((np.zeros((1, 3)), event_values, np.zeros((1, 3))))
-    correction = np.zeros((frame_count, 3), dtype=np.float64)
-    for left, right, value_left, value_right in zip(
-        knots[:-1], knots[1:], values[:-1], values[1:]
-    ):
-        span = right - left
-        if span <= 0:
-            raise ValueError("Post correction knots must be strictly increasing")
-        u = np.arange(span + 1, dtype=np.float64) / float(span)
-        correction[left:right + 1] = (
-            value_left[None, :] * (1.0 - u[:, None])
-            + value_right[None, :] * u[:, None]
-        )
-    correction[:start] = 0.0
-    correction[end + 1:] = 0.0
-    return correction
-
-
 def _write_debug_csv(
     path: Path,
     *,
@@ -299,12 +68,16 @@ def _write_debug_csv(
     second_original: np.ndarray,
     first_correction: np.ndarray,
     second_correction: np.ndarray,
+    contact: RelativeContactTargets,
 ) -> Path:
     fields = [
         "frame", "source_frame", "entity", "body", "point",
         "original_x", "original_y", "original_z",
         "correction_x", "correction_y", "correction_z",
         "target_x", "target_y", "target_z",
+        "nearest_event_frame", "frame_distance_to_event", "point_distance_m",
+        "distance_weight", "time_weight", "final_weight", "first_ratio", "inside_interval",
+        "full_correction_x", "full_correction_y", "full_correction_z",
     ]
     source = np.asarray(main_motion.get("source_frame_float", np.arange(len(first_original))))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -318,6 +91,17 @@ def _write_debug_csv(
             ):
                 target = original[frame] + correction[frame]
                 writer.writerow({
+                    "nearest_event_frame": int(contact.nearest_event_frame[frame]),
+                    "frame_distance_to_event": int(contact.frame_distance_to_event[frame]),
+                    "point_distance_m": float(contact.point_distance_m[frame]),
+                    "distance_weight": float(contact.distance_weight[frame]),
+                    "time_weight": float(contact.time_weight[frame]),
+                    "final_weight": float(contact.final_weight[frame]),
+                    "first_ratio": float(contact.first_ratio[frame]),
+                    "inside_interval": int(contact.start < frame < contact.end),
+                    **dict(zip(("full_correction_x", "full_correction_y", "full_correction_z"),
+                        (contact.first_full_correction if entity_label == "first"
+                         else contact.second_full_correction)[frame].tolist())),
                     "frame": frame,
                     "source_frame": float(source[frame]),
                     "entity": entity_label,
@@ -362,9 +146,12 @@ def build_post_target(
     )
     if not np.allclose(base_target["source_frame_float"], source_frames, atol=1e-8, rtol=0):
         raise ValueError("Main motion and Main target source timelines differ")
-    start, end, events, debug_csv, frame_space = _parse_spec(
+    contact_spec = _parse_spec(
         spec, source_frames=source_frames, frame_count=frame_count
     )
+    start, end = contact_spec.start, contact_spec.end
+    events = contact_spec.events
+    debug_csv, frame_space = contact_spec.debug_csv, contact_spec.frame_space
     first = _entity(model, spec.get("first"), "first")
     second = _entity(model, spec.get("second"), "second")
     if first.key == second.key:
@@ -468,28 +255,13 @@ def build_post_target(
         first_original[frame] = _entity_world(data, first)
         second_original[frame] = _entity_world(data, second)
 
-    first_event_correction = np.empty((len(events), 3), dtype=np.float64)
-    second_event_correction = np.empty((len(events), 3), dtype=np.float64)
-    contact_world = np.empty((len(events), 3), dtype=np.float64)
-    for index, event in enumerate(events):
-        frame = event.output_frame
-        contact, correction_first, correction_second = _contact_corrections(
-            first_original[frame], second_original[frame], event.first_ratio
-        )
-        contact_world[index] = contact
-        first_event_correction[index] = correction_first
-        second_event_correction[index] = correction_second
-
-    first_correction = _piecewise_linear_correction(
-        frame_count, start=start, end=end, events=events,
-        event_values=first_event_correction,
-    )
-    second_correction = _piecewise_linear_correction(
-        frame_count, start=start, end=end, events=events,
-        event_values=second_event_correction,
-    )
-    first_target = first_original + first_correction
-    second_target = second_original + second_correction
+    contact = generate_relative_contact_targets(first_original, second_original, contact_spec)
+    first_correction, second_correction = contact.first_correction, contact.second_correction
+    first_target, second_target = contact.first_target, contact.second_target
+    event_frames = np.asarray([event.output_frame for event in events], dtype=np.int64)
+    contact_world = first_target[event_frames]
+    first_event_correction = first_correction[event_frames]
+    second_event_correction = second_correction[event_frames]
 
     # Ground Contact is a special coordinate calculation, not an implicit
     # instruction to preserve Main's sole positions. The Main pose remains
@@ -547,6 +319,8 @@ def build_post_target(
     arrays["right_min_geom_index"] = np.argmin(foot_xyz[:, 4:, 2], axis=1).astype(np.int64)
     arrays["target_stage"] = np.asarray("post")
     arrays["post_spec_schema_version"] = np.asarray(POST_SPEC_SCHEMA_VERSION)
+    arrays["post_release_distance_m"] = np.asarray(contact_spec.release_distance_m)
+    arrays["post_event_window_frames"] = np.asarray(contact_spec.event_window_frames, dtype=np.int64)
     arrays["post_start_output_frame"] = np.asarray(start, dtype=np.int64)
     arrays["post_end_output_frame"] = np.asarray(end, dtype=np.int64)
     arrays["post_event_output_frame"] = np.asarray([event.output_frame for event in events], dtype=np.int64)
@@ -566,9 +340,18 @@ def build_post_target(
             second_original=second_original,
             first_correction=first_correction,
             second_correction=second_correction,
+            contact=contact,
         )
 
     return {
+        "schema_version": POST_SPEC_SCHEMA_VERSION,
+        "generator": "relative_contact",
+        "release_distance_m": contact_spec.release_distance_m,
+        "event_window_frames": contact_spec.event_window_frames,
+        "event_window_unit": "output_frames",
+        "boundary_policy": "zero_at_and_outside_start_end",
+        "ratio_policy": "linear_between_events_hold_outer_values",
+        "diagnostics": contact.summary(),
         "frame_space": frame_space,
         "start_requested": int(spec["start_frame"]),
         "end_requested": int(spec["end_frame"]),

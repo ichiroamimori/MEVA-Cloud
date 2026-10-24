@@ -163,7 +163,7 @@ def save_motion_npz(
     return arrays
 
 
-def load_motion(path: Path) -> dict[str, Any]:
+def load_motion(path: Path, *, fields: set[str] | None = None) -> dict[str, Any]:
     """Load canonical NPZ, with read-only PKL support for legacy Runs."""
     if path.suffix.lower() == ".pkl":
         with path.open("rb") as stream:
@@ -172,7 +172,10 @@ def load_motion(path: Path) -> dict[str, Any]:
             raise TypeError(f"Legacy motion must be a dict: {path}")
         return value
     with np.load(path, allow_pickle=False) as archive:
-        data = {key: archive[key].copy() for key in archive.files}
+        data = {
+            key: archive[key].copy() for key in archive.files
+            if fields is None or key in fields
+        }
     for key in ("fps", "root_rot_order", "schema_version"):
         if key in data and np.asarray(data[key]).shape == ():
             data[key] = np.asarray(data[key]).item()

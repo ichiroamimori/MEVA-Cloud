@@ -53,8 +53,14 @@ have not made a selection continue to use the server environment default.
 Optional settings are `MEVA_REMOTE_IK_POLL_SEC` (default 2),
 `MEVA_REMOTE_IK_HTTP_TIMEOUT_SEC` (per network operation, default 60), and the
 worker-side `MEVA_IK_MAX_ARCHIVE_BYTES` / `MEVA_IK_MAX_UNCOMPRESSED_BYTES`.
-`MEVA_IK_JOB_TIMEOUT_SEC` limits each Local or Remote Python solver process
-(default 7200 seconds). `MEVA_IK_JOB_TTL_SEC` controls how long a Worker keeps
+`MEVA_IK_JOB_TIMEOUT_SEC` optionally limits each Local or Remote Python solver
+process. By default there is no elapsed-time limit: an unset, blank, or zero
+value disables the timeout; a positive value sets the limit in seconds.
+Long-running IK jobs may exceed 7200 seconds, so a fixed two-hour limit is not
+the default. This matches the current implementation. Any additional Remote
+Worker safeguards for long-running jobs will be considered separately.
+The per-network-operation HTTP timeout above is independent of total job duration.
+`MEVA_IK_JOB_TTL_SEC` controls how long a Worker keeps
 terminal status/result files, and `MEVA_CLOUD_IK_JOB_TTL_SEC` controls Cloud job
 status retention (both default to seven days).
 Result downloads are capped by `MEVA_IK_MAX_RESULT_ARCHIVE_BYTES` (default 2

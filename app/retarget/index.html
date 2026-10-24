@@ -1521,6 +1521,7 @@ input[type="checkbox"]{
       <button class="stage-tab" type="button" data-tab="modify-z">Post <span class="tab-state">Next</span></button>
       <button class="stage-tab" type="button" data-tab="translate">Translate <span class="tab-state">Later</span></button>
     </nav>
+    <button class="btn" id="videoExportBtn" type="button">VIDEO EXPORT</button>
     <button class="btn" id="robotViewerBtn" type="button" title="選択中のRetargeting結果をBrowser Robot Viewerで開く">VIEWER</button>
     <span id="robotViewerStatus" role="status" style="font-size:12px;max-width:180px;overflow-wrap:anywhere"></span>
     <button class="btn view-data-top" id="viewResultBtn" type="button">VIEW DATA</button>
@@ -2569,6 +2570,8 @@ input[type="checkbox"]{
   </div>
 </div>
 <script src="../assets/js/robot-viewer.js?v=post-viewer-2"></script>
+<link rel="stylesheet" href="../assets/css/video-export.css?v=1">
+<script src="../assets/js/video-export.js?v=1"></script>
 <script>
 (() => {
   const userMenuWrap = document.getElementById("userMenuWrap");
@@ -2682,6 +2685,18 @@ input[type="checkbox"]{
   const capsuleSummary = document.getElementById("capsuleSummary");
   const mainCapsuleSummary = document.getElementById("mainCapsuleSummary");
   const targetRobotSelect = document.getElementById("targetRobotSelect");
+  document.getElementById("videoExportBtn").addEventListener("click", () => {
+    const activeStage = document.querySelector(".stage-tab.active")?.dataset?.tab || "mapping";
+    const post = activeStage === "modify-z", main = activeStage === "primary";
+    window.openVideoExport({
+      capsule_id: capsuleId,
+      robot_variant: targetRobotSelect?.selectedOptions?.[0]?.dataset.variantId || workingConfig?.robot?.variant || "g1_29dof",
+      stage: post ? "post" : main ? "main" : "primary",
+      run_id: (post ? postRetargetedDataSelect?.value : main ? mainRetargetedDataSelect?.value : retargetedDataSelect?.value) || "new",
+      main_id: (post ? postMainResultSelect?.value : main ? mainResultSelect?.value : "legacy") || "legacy",
+      post_id: post ? (postResultSelect?.value || "new") : "new",
+    });
+  });
   for (const [buttonId, statusId] of [
     ["robotViewerBtn", "robotViewerStatus"],
     ["dataRobotViewerBtn", "dataRobotViewerStatus"],

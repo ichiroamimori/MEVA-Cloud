@@ -1,6 +1,6 @@
 # 特殊座標計算処理 — 命名と入出力の約束
 
-更新日: 2026-09-25
+更新日: 2026-10-13
 
 ## 目的と適用範囲
 
@@ -120,12 +120,12 @@ IK時点の診断値を、後処理後の達成誤差として扱わない。
 
 ## 現在の処理と実装状況
 
-以下は2026-09-25時点の作業ツリーに基づく。
+以下は2026-10-13時点の作業ツリーに基づく。
 
 | 処理 | 区分 | Main | Post | 主な実装 |
 |---|---|---|---|---|
 | Ground Contact | 前処理 | 適用 | 適用 | `special_coordinate_targets.py`、各ステージのtarget生成 |
-| Relative Contact / Clap | 前処理 | 適用なし | 適用 | `post_target.py` |
+| Relative Contact（拍手等） | 前処理 | 適用なし | schema 2.0で適用 | `post_relative_contact.py`、`post_target.py` |
 | Global Contact Anchoring | 後処理 | 設定により適用 | **未実装・適用方針を再検討中** | `main_postprocess.py`、`main_retarget.py` |
 
 ### Ground Contact前処理
@@ -140,13 +140,18 @@ Post ConfigのGCP設定を適用する。Primaryのroot高さ補正やMainのsca
 
 ### Relative Contact前処理
 
-各イベントの元軌道から両接触点と接触位置を計算し、補正ベクトルを生成する。
-時間方向には絶対World位置でなく補正量を補間し、その時刻の元軌道へ加える。
-Configの位置重みを使い、通常のBody-point位置タスクとしてCommon IKへ渡す。
+各frameの元Main FKから2点間の距離とfull correctionを計算する。
+距離weight=clamp(1-d/D,0,1)、時間weight=max_e(max(1-|f-e|/(N+1),0))、
+最終weightは両者のmax。ratioだけEvent間で線形補間し、Eventの前後は端ratioを保持する。
+Eventではweight=1。start/end自身と区間外は0。Wind-up検出とEvent補正ベクトル補間は行わない。
+Nはsource指定を解決した後の出力frame単位、Dは有限正数。
+Configの固定XYZ位置重みを使い、通常のBody-point位置タスクとしてCommon IKへ渡す。
+補正0でも元Main位置をTargetとして保持する。新式の意味をCommon IKへ持ち込まない。
 
-schema 1.1では、補正区間のStart/Endは1組、イベントは単一フレームである。
-複数の補正区間と、各接触事象のStart/Endによる継続接触は**検討済み・未実装**。
-この文書を根拠に未対応のJSON書式を実装済みとして案内しない。
+post.jsonはschema 2.0、generator=relative_contact、release_distance_m/event_window_framesを必須とする。
+旧1.1/clapは明示移行を要求し、旧計算の互換実行はない。
+補正区間のStart/Endは1組、Eventは単一フレーム。連続Eventで接触期間を表現できる。
+複数区間の導入は未実装。詳細は[Post仕様](post-relative-contact.md)を参照する。
 
 ### Global Contact Anchoring後処理
 

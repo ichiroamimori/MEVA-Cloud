@@ -10,13 +10,10 @@ import numpy as np
 import mujoco
 
 from server.retarget.post_target import (
-    ResolvedEvent,
-    _contact_corrections,
-    _parse_spec,
-    _piecewise_linear_correction,
-    _entity,
-    _entity_world,
     build_post_target,
+)
+from server.retarget.post_relative_contact import (
+    _contact_corrections, _parse_spec, _entity, _entity_world,
 )
 from server.retarget.main_target import load_main_target
 from server.retarget.main_prepare import prepare_main_ik_from_target
@@ -39,6 +36,9 @@ class PostTargetTests(unittest.TestCase):
                 )).read_text(encoding="utf-8"))
                 cfg["robot"] = resolve_variant(variant, root=root).runtime_robot(root)
                 cfg["mappings"] = []
+                # This shared fixture starts from G1 Config; its numeric collision
+                # geom IDs do not describe K1. Test target/IK integration without them.
+                cfg["self_collision_avoidance"]["selected_pairs"] = []
                 for section in ("joint_limit_avoidance", "interframe_joint_velocity_limit",
                                 "interframe_joint_acceleration_limit"):
                     cfg[section]["overrides"] = {}
@@ -95,7 +95,8 @@ class PostTargetTests(unittest.TestCase):
                           "source_frame_nearest": arrays["source_frame_nearest"]}
                 save_motion_npz(motion_path, motion, joint_names=list(runtime.output_joint_names),
                                 root_rot_order="xyzw")
-                spec = {"schema_version": "1.1", "frame_space": "output",
+                spec = {"schema_version": "2.0", "generator": "relative_contact",
+                        "release_distance_m": 0.30, "event_window_frames": 10, "frame_space": "output",
                         "start_frame": 0, "end_frame": 4, "events": [{"frame": 1}, {"frame": 2}],
                         "first": {"type": "link", "name": support.sides["left"].body_name,
                                   "local_xyz_m": [0.02, 0.01, 0.03]},
@@ -119,6 +120,39 @@ class PostTargetTests(unittest.TestCase):
                 # A current target follows the strict path and remains usable as input.
                 build_post_target(repo_root=root, output_path=directory / "current_post.npz",
                     main_motion_path=motion_path, main_target_path=output, cfg=cfg, spec=spec)
+                from server.retarget.post_retarget import run_post
+                config_path = directory / "post_config.json"
+                spec_path = directory / "post.json"
+                cfg["post_id"] = "short_post"
+                config_path.write_text(json.dumps(cfg), encoding="utf-8")
+                spec_path.write_text(json.dumps(spec), encoding="utf-8")
+                post_motion, post_target = run_post(config_path=config_path,
+                    main_motion_path=motion_path, main_target_path=source, spec_path=spec_path)
+                from server.retarget.motion_io import load_motion
+                result_motion = load_motion(post_motion)
+                self.assertEqual(len(result_motion["root_pos"]), n)
+                self.assertTrue(np.isfinite(result_motion["dof_pos"]).all())
+                np.testing.assert_allclose(result_motion["source_frame_float"], motion["source_frame_float"])
+                self.assertTrue(post_motion.with_suffix(".pkl").is_file())
+                self.assertTrue(post_target.is_file())
+                saved = json.loads(config_path.read_text(encoding="utf-8"))["post"]
+                self.assertEqual(saved["spec_schema_version"], "2.0")
+                self.assertIn("diagnostics", saved["summary"])
+                self.assertFalse((directory / "short_post_targets.csv").exists())
+                import csv
+                debug_path = directory / "debug_targets.csv"
+                debug_spec = dict(spec, debug_csv=True)
+                build_post_target(repo_root=root, output_path=directory / "debug_target.npz",
+                    main_motion_path=motion_path, main_target_path=source, cfg=cfg,
+                    spec=debug_spec, debug_csv_path=debug_path)
+                with debug_path.open(encoding="utf-8-sig", newline="") as stream:
+                    rows = list(csv.DictReader(stream))
+                self.assertEqual(len(rows), 2 * n)
+                self.assertEqual(float(rows[0]["final_weight"]), 0)
+                self.assertEqual(float(rows[2]["final_weight"]), 1)
+                self.assertEqual(int(rows[2]["nearest_event_frame"]), 1)
+                for axis in ("x", "y", "z"):
+                    self.assertIn(f"full_correction_{axis}", rows[0])
                 arrays["source_frame_float"] = arrays["source_frame_float"] + 1
                 np.savez_compressed(source, **arrays)
                 with self.assertRaisesRegex(ValueError, "source timelines differ"):
@@ -163,6 +197,8 @@ class PostTargetTests(unittest.TestCase):
         before = [hashlib.sha256(path.read_bytes()).digest() for path in inputs]
         cfg = json.loads(config_path.read_text(encoding="utf-8"))
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        spec.update(schema_version="2.0", generator="relative_contact",
+                    release_distance_m=0.30, event_window_frames=10)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "post_target.npz"
             summary = build_post_target(
@@ -234,50 +270,33 @@ class PostTargetTests(unittest.TestCase):
             [(100.0, 100.0, 100.0), (100.0, 100.0, 100.0)],
         )
 
-    def test_piecewise_correction_uses_one_knot_sequence(self):
-        events = [
-            ResolvedEvent(20, 2, 20.0, 0.5),
-            ResolvedEvent(50, 5, 50.0, 0.5),
-        ]
-        correction = _piecewise_linear_correction(
-            9,
-            start=1,
-            end=8,
-            events=events,
-            event_values=np.asarray([[2.0, 4.0, 6.0], [5.0, 10.0, 15.0]]),
-        )
-        np.testing.assert_allclose(correction[1], 0.0)
-        np.testing.assert_allclose(correction[2], [2.0, 4.0, 6.0])
-        np.testing.assert_allclose(correction[5], [5.0, 10.0, 15.0])
-        np.testing.assert_allclose(correction[8], 0.0)
-        # X/Y/Z share the same interpolation fraction.
-        np.testing.assert_allclose(correction[3], [3.0, 6.0, 9.0])
-        np.testing.assert_allclose(correction[4], [4.0, 8.0, 12.0])
-
     def test_source_frames_resolve_to_sampled_output(self):
         source = np.asarray([0.0, 3.333333, 6.666667, 10.0, 13.333333, 16.666667])
         spec = {
-            "schema_version": "1.1",
-            "generator": "clap",
+            "schema_version": "2.0",
+            "release_distance_m": 0.30, "event_window_frames": 10,
+            "generator": "relative_contact",
             "frame_space": "source",
             "start_frame": 0,
             "end_frame": 16,
             "first_ratio": 0.25,
             "events": [{"frame": 10}],
         }
-        start, end, events, debug_csv, frame_space = _parse_spec(
+        parsed = _parse_spec(
             spec, source_frames=source, frame_count=len(source)
         )
+        start, end, events = parsed.start, parsed.end, parsed.events
         self.assertEqual((start, end), (0, 5))
         self.assertEqual(events[0].output_frame, 3)
         self.assertEqual(events[0].first_ratio, 0.25)
-        self.assertEqual(frame_space, "source")
-        self.assertFalse(debug_csv)
+        self.assertEqual(parsed.frame_space, "source")
+        self.assertFalse(parsed.debug_csv)
 
     def test_event_ratio_can_override_default(self):
         source = np.arange(10, dtype=np.float64)
         spec = {
-            "schema_version": "1.1",
+            "schema_version": "2.0",
+            "release_distance_m": 0.30, "event_window_frames": 10,
             "generator": "relative_contact",
             "frame_space": "output",
             "start_frame": 0,
@@ -285,9 +304,10 @@ class PostTargetTests(unittest.TestCase):
             "first_ratio": 0.5,
             "events": [{"frame": 3}, {"frame": 6, "first_ratio": 0.8}],
         }
-        _, _, events, _, _ = _parse_spec(
+        parsed = _parse_spec(
             spec, source_frames=source, frame_count=len(source)
         )
+        events = parsed.events
         self.assertEqual(events[0].first_ratio, 0.5)
         self.assertEqual(events[1].first_ratio, 0.8)
 
