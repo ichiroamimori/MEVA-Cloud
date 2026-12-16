@@ -35,7 +35,7 @@ from server.retarget.primary_viewer import write_primary_viewer
 from server.retarget.validation_data import write_stage_validation_artifacts
 
 
-PRIMARY_CHECKPOINT_SOLVER_REVISION = "primary-nonlinear-task-gains-v1"
+PRIMARY_CHECKPOINT_SOLVER_REVISION = "primary-error-reference-v2"
 
 
 def load_json(path: Path):

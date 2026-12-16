@@ -4,6 +4,9 @@ node_modules/
 dist/
 設計/
 .env
+.env.*
+!.env.example
+.migration-backups/
 *.zip
 *.pptx
 *.pdf

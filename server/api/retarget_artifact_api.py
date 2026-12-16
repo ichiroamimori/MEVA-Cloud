@@ -66,7 +66,7 @@ def default_config_path(
     robot_variant: str,
     user_id: str = "local_user",
 ) -> Path:
-    return robot_dir(capsule_id, robot_variant, user_id) / "config.json"
+    return robot_dir(capsule_id, robot_variant, user_id) / "primary_config.json"
 
 def main_default_config_path(
     capsule_id: str,

@@ -164,12 +164,14 @@ def build_primary_target(*, cfg: dict, repo_root: Path, output_path: Path) -> Pa
     # interpolation.  At the physical end of the source file it does not, so
     # discard only target samples that fall beyond the final recorded frame.
     in_recorded_range = source_float <= available_last + 1e-12
+    if source_cfg.get('hold_last_sample'):
+        in_recorded_range[:] = True
     frame = frame[in_recorded_range]
     time_s = time_s[in_recorded_range]
     source_float = source_float[in_recorded_range]
     source_nearest = source_nearest[in_recorded_range]
     source_time = np.asarray(source_indices, dtype=np.float64) / source_fps
-    target_time_absolute = source_float / source_fps
+    target_time_absolute = np.minimum(source_float, available_last) / source_fps
 
     segment_quat = np.empty((len(frame), len(physical_segments), 4), dtype=np.float64)
     for segment_index, segment in enumerate(physical_segments):

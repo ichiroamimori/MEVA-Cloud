@@ -1,0 +1,7 @@
+(()=>{if(document.body.dataset.retargetHeader)return;
+const wrap=document.getElementById('userMenuWrap'),button=document.getElementById('userMenuTrigger'),menu=document.getElementById('userMenu');
+function open(value){menu.hidden=!value;button.setAttribute('aria-expanded',String(value))}
+button.addEventListener('click',e=>{e.stopPropagation();open(menu.hidden)});menu.addEventListener('click',e=>e.stopPropagation());document.addEventListener('click',e=>{if(!wrap.contains(e.target))open(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape')open(false)});
+const inputs=[...document.querySelectorAll('[name=computeBackend]')];let selected;try{selected=localStorage.getItem('mevaCloud.computeBackend')}catch{};inputs.forEach(i=>{i.checked=i.value===(selected||'local_python');i.addEventListener('change',()=>{if(i.checked)try{localStorage.setItem('mevaCloud.computeBackend',i.value)}catch{}})});
+fetch('/api/service-context').then(r=>r.ok?r.json():Promise.reject()).then(data=>{const u=data.user||{},w=data.workspace||{};const version=document.getElementById('userMenuVersion');if(version)version.textContent=data.version||'—';for(const id of ['userMenuTriggerName','userMenuName'])document.getElementById(id).textContent=u.display_name||'Zenosuke Miyamoto';document.getElementById('userMenuRole').textContent=u.role_label||'System Admin';document.getElementById('userMenuWorkspace').textContent=(w.display_name||'MEVA Cloud Development')+(w.plan_label?' / '+w.plan_label:'')}).catch(()=>{});
+})();

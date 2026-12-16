@@ -1,0 +1,157 @@
+{
+  "menu": {
+    "compute": "計算先",
+    "local": "ご利用のPC",
+    "remote": "計算用PC",
+    "language": "言語",
+    "languageError": "言語を読み込めませんでした。以前の選択を維持します。"
+  },
+  "role": {
+    "admin": "管理者",
+    "user": "ユーザ",
+    "worker": "作業担当者",
+    "supervisor": "監督者",
+    "system_admin": "システム管理者"
+  },
+  "common": {
+    "help": "説明",
+    "save": "保存",
+    "cancel": "キャンセル"
+  },
+  "retarget": {
+    "foot_offset": {
+      "label": "足と床のオフセット",
+      "help": "Footセグメント原点から床までの固定の高さ差をmで指定します。MEVA値はPrimary Targetに保存され、Robot値は確定済みManifestから読み込むため変更できません。床を自動検出する設定ではありません。"
+    },
+    "self_collision": {
+      "label": "自己衝突の回避",
+      "help": "Robotモデルの衝突用GEOMと除外設定を使います。Approach zoneは回避を始める距離（m）で、CostやGainが回避の強さを調整します。Autoでは計算中に必要な組を有効にします。他の目標と競合し得る柔らかい拘束であり、衝突が完全になくなる保証ではありません。"
+    },
+    "ik_convergence": {
+      "label": "IKの終了判定",
+      "help": "IKの反復1回あたりのヒンジ関節角の最大変化量がStop Δjoint（度）以下になり、それが指定回数続くと終了します。それ以外はMax iterationsを上限に計算します。変化が小さいだけで目標誤差が小さいとは限らず、行き詰まった解も終了する場合があります。浮遊ルートの移動・回転はこの関節角の判定には含みません。"
+    },
+    "temporal_regularization": {
+      "label": "時間方向の正則化",
+      "help": "急激な変化を抑えるため、直前の出力フレームの関節角に近い解を弱く優先します。同一フレームの反復中は同じ前フレーム姿勢を参照します。Cost λを大きくすると滑らかさを強く優先しますが、現在の姿勢目標との一致が弱くなる場合があります。"
+    },
+    "pelvis_foot_direction": {
+      "label": "骨盤から足への方向",
+      "help": "同じフレームのMEVAとRobotで、骨盤から足へのベクトルを正規化し、方向を近づけます。Left/Right costは左右の拘束の強さ、Task gainは反復ごとの補正割合です。距離は拘束しません。重心や動的バランスを制御する設定ではありません。"
+    },
+    "joint_limit": {
+      "label": "関節可動域の端の回避",
+      "help": "可動域中央の安全域では作用しません。両端のLimit zoneに入ると、安全域の境界へ戻す姿勢コストがBase costからMax costへ増加します。Robot XMLで定めた越えてはいけない限界は、別のハード拘束で維持します。"
+    },
+    "joint_velocity": {
+      "label": "関節速度の上限",
+      "help": "直前の出力フレームの関節角を基準に、取り得る角度をハード拘束で制限します。表示値の単位はπ rad/sで、3なら3π rad/sです。出力フレーム間隔に応じて許容角度差が決まります。上限を小さくすると速い動作に追従できない場合があります。"
+    },
+    "joint_acceleration": {
+      "label": "関節加速度の上限",
+      "help": "出力フレーム間の時間に基づき、ヒンジ関節に共通の加速度上限（rad/s²）を設定します。上限を超えるとペナルティが加わるソフト制約です。旧Configに関節別のOverrideがある場合は、その設定も引き続き使われます。"
+    },
+    "acceleration_weight": {
+      "label": "加速度が上限の2倍のときの重み",
+      "help": "加速度が上限以内なら重みは0で、上限を超えると線形に増加し、上限の2倍でこの重みになります。大きくすると急激な変化を強く抑えますが、姿勢目標との一致を妨げる場合があります。"
+    },
+    "link_joint_mapping": {
+      "label": "リンクと関節の対応",
+      "help": "Linkは剛体、Jointは剛体同士をつなぐ可動部です。MEVAセグメントはLink行に割り当てます。Joint行は構造を示し、対応する箇所では解析的な関節角目標の重みを設定します。MEVAセグメントの割当先ではありません。"
+    },
+    "analytic_gain": {
+      "label": "解析的関節角目標のゲイン",
+      "help": "Joint行で0より大きい重みを指定した解析的な関節角目標について、IK反復ごとの補正割合を指定します。範囲は0より大きく1以下です。小さいほど徐々に目標へ近づきます。関節の自由度を増やす設定ではありません。"
+    },
+    "main_global_anchor": {
+      "label": "接地点のXY固定（Main）",
+      "help": "Main IK後の処理です。選択された支持脚が接地している間、選んだ足裏支持点1点をWorld XYに固定します。変えるのはルートのX/Yだけで、高さ・回転・関節角は維持します。IKを解き直す処理でも、足裏4点すべてを固定する処理でもありません。"
+    },
+    "post_global_anchor": {
+      "label": "接地点のXY固定（Post）",
+      "help": "Postでは現在未実装です。MainのXY固定処理と同じ機能が働くわけではなく、この設定をONにしてもXY固定の後処理が適用されるとは解釈しないでください。PostのGround Contactによる位置目標の生成は、これとは別の実装済みの前処理です。"
+    },
+    "relative_contact_weight": {
+      "label": "相対接触の位置目標の重み",
+      "help": "完了済みMain結果とschema 2.0のpost.jsonから生成する、Body上の点のWorld X/Y/Z位置目標に適用するコストです。0にした軸はこのタスクでは拘束しません。post.json内の補正比率・解除距離・イベント窓とは別のIKの重みです。"
+    },
+    "main_ground_contact": {
+      "label": "接地設定（Main）",
+      "help": "特殊座標計算の前処理です。足裏4点のうち最低の点に対応するCA/FF接地確率を選び、平滑化・正規化後の確率からZ補正量を求め、4点すべてに同じ補正量を加えます。Foot Sole XYZの重みがIKへの影響を決めます（既定はX/Y=0、Z=1）。目標を作る処理であり、IK結果の足が必ず床に一致する保証ではありません。"
+    },
+    "post_ground_contact": {
+      "label": "接地設定（Post）",
+      "help": "完了済みMain結果のFK位置とPostのGCP設定から、足裏の位置目標を生成します。最低点から共通Z補正を求める計算はMainと同じです。Foot Sole XYZの重みがIKへの影響を決めます（既定はX/Y=0、Z=1）。Main結果は初期姿勢であり、その位置を維持する拘束が自動で追加されるわけではありません。"
+    },
+    "main_foot_offset": {
+      "label": "足と床のオフセット（Main）",
+      "help": "Primary結果とRobot Manifestから引き継ぐ参照値です。単位はmで、Footセグメント原点から床までの高さ差を表します。接地確率ではありません。Mainのこの欄は読み取り専用で、前処理への入力に使われます。IKの重みを調整する欄ではありません。"
+    },
+    "main_gcp": {
+      "label": "接地確率の補正",
+      "help": "Average timeは中央移動平均の時間幅（ms）です。出力フレーム数へ丸め、最低1フレームとします。平均後、Min offsetを0、Max offsetを1として正規化し、範囲外を切り詰めてからPower number乗します。Powerを大きくすると0と1の間の確率が小さくなります。設定範囲は0≦Min＜Max≦1、Power＞0です。"
+    }
+  },
+  "media": {
+    "egovision": "一人称映像",
+    "wrist_view_right": "右手首カメラ映像",
+    "wrist_view_left": "左手首カメラ映像",
+    "external_camera": "外部カメラ映像",
+    "gaze": "視線",
+    "wrist_position_right": "右手首位置",
+    "wrist_position_left": "左手首位置",
+    "tactile": "触覚",
+    "robot_motion": "ロボットモーション",
+    "metadata": "パッケージ情報",
+    "descriptions": {
+      "egovision": "Neonで撮影した装着者視点の映像",
+      "wrist_view": "手首やUMIグリッパーに取り付けたカメラの映像",
+      "external_camera": "外部カメラから撮影した映像",
+      "gaze": "Neonで取得した視線。Ego Viewに重ねて表示",
+      "wrist_position": "手首の3D位置",
+      "tactile": "触覚センサーで取得した圧力データ"
+    }
+  },
+  "viewer": {
+    "dual": "2分割",
+    "quad": "4分割",
+    "neon": "NEON＋視線",
+    "meva": "MEVAモーション",
+    "retarget": "リターゲティング",
+    "external": "外部ビデオ",
+    "empty": "表示なし",
+    "gaze": "視線",
+    "displayTarget": "表示対象",
+    "robot": "ロボット",
+    "resultId": "リタゲ結果ID",
+    "noResults": "結果なし",
+    "createResults": "リターゲティング結果を作成してください",
+    "outOfRange": "結果の範囲外",
+    "externalSelect": "外部動画",
+    "unsynced": "未同期・個別再生",
+    "noExternal": "外部動画なし",
+    "loading": "読み込み中…",
+    "play": "再生",
+    "pause": "一時停止",
+    "videoTimeout": "動画読み込みタイムアウト",
+    "videoError": "動画を読み込めません",
+    "seekTimeout": "シークが完了しません",
+    "notGenerated": "未生成",
+    "generateFirst": "Synchronizingから同期データを生成してください",
+    "motionError": "MEVA表示データを読み込めません",
+    "frameMismatch": "MEVAと共通タイムラインのフレーム数が一致しません",
+    "playbackControls": "共通再生コントロール",
+    "playbackHint": "再生／一時停止（Space）",
+    "timeline": "共通フレーム",
+    "frameNumber": "共通フレーム番号"
+  },
+  "sync": {
+    "synchronized": "同期済み",
+    "notSynchronized": "未同期",
+    "waiting": "先の行の同期待ち",
+    "time_reference": {
+      "label": "時刻基準",
+      "help": "最初のペアの左側のデバイスが、全体の時刻基準になります。NEONはUTC、MEVAは収録開始からの経過時間を使用します。上から順に同期し、後続のペアでは同じ時間軸に同期済みのデバイスを基準にします。"
+    }
+  }
+}

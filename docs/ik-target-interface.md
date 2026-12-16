@@ -260,3 +260,51 @@ The default is `100` on each axis. At Post execution this is resolved for the `f
 Every canonical `(body, point)` in a target NPZ MUST resolve to exactly one XYZ weight source.  A target with no weight definition is an error rather than an implicit zero-weight target.
 
 Post relative-contact generation is specified separately in `docs/post-relative-contact.md`.  It appends ordinary canonical body-point targets and MUST use the same `BodyPointPositionTask` as Foot targets.  Clap-specific behavior belongs in the Post target generator, not in Common IK.
+
+
+### Synchronized Capsule source boundary (2026-10-31)
+
+New Primary runs in a synchronized Capsule use its trimmed/resampled MEVA CSV
+(via BIN) as the authoritative source. `source_frame_float` therefore indexes
+that Config's source grid, not necessarily the original 100Hz recording.
+Config `source.capsule_grid=true` distinguishes this case. Main/Post inherit
+the Primary snapshot and continue through the same target/Common IK boundary.
+Historical runs keep their saved source frame meaning; Sync Viewer maps new
+grid-based frames to original MEVA coordinates for comparison with those runs.
+This changes the API input adapter, not target schema or solver execution.
+
+### Primary initial heading (2026-11-01)
+
+Implemented in `primary_prepare.py`: before the first Primary IK frame, rotate
+the floating root about World Z so that its yaw matches the first mapped root
+orientation target (including approved offsets and World alignment). Preserve
+the configured initial root position, roll/pitch, and all joint angles.
+Subsequent frames retain the solver's previous-frame warm start. This is initial
+pose preparation, not a new IK constraint or postprocessing; Main/Post and the
+convergence criterion are unchanged. Existing results are not rewritten.
+
+
+### Error reference normalization (implemented 2026-11-04)
+
+The Primary/Main/Post UI labels the row **Equivalent Error Values**, with
+**Distance (mm)** and **Angle (deg)** controls aligned to the right.
+
+Config `error_reference.distance_mm` / `angle_deg` are finite positive reference
+errors. Defaults, including missing fields in historical Configs: 10 mm / 1 deg.
+Each stage edits/saves its own values above Ground Contact Setting. Distance
+residuals and Jacobian rows are multiplied by 1000/distance_mm; rotation residuals
+by (180/pi)/angle_deg. Axis/relative-direction chord errors use the agreed
+small-angle degree equivalent, not nonlinear arcsin conversion. Full FrameTask
+translation/rotation rows are scaled separately. Posture, analytic-joint targets,
+joint-limit avoidance, temporal regularization and acceleration boundary-angle
+tasks use angular scaling; free-joint translation rows use distance scaling.
+Collision penalties remain metre-valued, including nonlinear penetration terms,
+and use distance scaling. Dynamic costs and gains are preserved. Common IK wraps
+all soft tasks before QP assembly, including tasks activated during iterations.
+Hard XML/velocity constraints, target generation, diagnostics units, and gain
+settings are unchanged. Primary/Main target provenance is unchanged.
+
+Existing Config files/results are not rewritten. Newly calculated results use
+normalization even for old Configs; previous numerical weights can produce new
+tradeoffs. Primary checkpoint revision changes to reject old partial solutions.
+This release does not change weight-squared semantics or the scalar LM settings.

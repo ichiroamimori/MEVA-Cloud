@@ -1,0 +1,15 @@
+{
+  "fallback": "en",
+  "languages": [
+    {
+      "code": "en",
+      "label": "English",
+      "file": "en.json"
+    },
+    {
+      "code": "ja",
+      "label": "日本語",
+      "file": "ja.json"
+    }
+  ]
+}

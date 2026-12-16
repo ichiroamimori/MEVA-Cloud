@@ -7,7 +7,6 @@ import math
 import os
 from pathlib import Path
 import shutil
-import sys
 import threading
 from typing import Literal
 
@@ -26,7 +25,7 @@ from server.api.retarget_run_api import (
 )
 from server.api.retarget_robot_api import repo_root
 from server.content_hash import sha256_file
-from server.managed_process import ManagedProcessCancelled, run_managed_process
+from server.managed_process import ManagedProcessCancelled, python_module_command, run_managed_process
 from server.retarget_config_store import workspace_root
 
 
@@ -218,7 +217,7 @@ def start_video(req: VideoRequest):
         if not ffmpeg or not ffprobe:
             raise HTTPException(503, "動画生成サーバーでFFmpeg / ffprobeが見つかりません")
         count = math.ceil(Fraction(req.end_frame - req.start_frame + 1, 1) / Fraction(str(info["input_fps"])) * fps)
-        command = [sys.executable, "-B", "-m", "server.retarget.video_export", str(motion),
+        command = [*python_module_command("server.retarget.video_export", str(motion), flags=("-B",)),
                    "--config", str(config), "--start", str(req.start_frame), "--end", str(req.end_frame),
                    "--fps", str(fps), "--resolutions", req.resolution, "--cameras", req.camera,
                    "--output-root", str(export_root()), "--job-id", req.request_id, "--defer-publish",

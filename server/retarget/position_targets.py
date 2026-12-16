@@ -181,6 +181,8 @@ def body_point_jacobian(
 class BodyPointPositionTask(mink.Task):
     """World-XYZ Mink task for one point fixed in a Robot body frame."""
 
+    error_kind = "distance"
+
     k = 3
 
     def __init__(

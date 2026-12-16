@@ -136,8 +136,14 @@ def prepare_viewer(
                     _capsule_runtime_context(capsule_id, robot_variant, user_id),
                 )
                 cfg = _runtime_robot_config(cfg, variant)
-            except ConfigStoreError as exc:
-                raise _shared_error(exc, 404) from exc
+            except ConfigStoreError:
+                # Match the context endpoint for variants without a standard.
+                from server.api.retarget_config_api import _blank_primary_config
+                cfg = merge_runtime_config(
+                    _blank_primary_config(variant),
+                    _capsule_runtime_context(capsule_id, robot_variant, user_id),
+                )
+                cfg = _runtime_robot_config(cfg, variant)
         run_dir = None
     else:
         run_dir = rdir / run_id
@@ -414,19 +420,16 @@ def get_meva_viewer_file(
     user_id: str = "local_user",
 ):
     if run_id == "new":
-        cfg = load_json(default_config_path(
+        path = default_config_path(capsule_id, robot_variant, user_id)
+        cfg = load_json(path) if path.exists() else _capsule_runtime_context(
             capsule_id, robot_variant, user_id
-        ))
+        )
     else:
         if not RUN_RE.fullmatch(run_id):
             raise HTTPException(status_code=400, detail="Invalid run_id")
         cfg = load_json(run_config_path(
             capsule_id, robot_variant, run_id, user_id
         ))
-    path = (
-        repo_root() / "workspace" / "users" / user_id / "capsules"
-        / capsule_id / "meva" / f"{capsule_id}_meva_viewer.bin"
-    )
     try:
         from server.retarget.viewer_data import generate_meva_viewer_bin
         # Always pass through the generator. It performs a cheap format/block
@@ -443,5 +446,5 @@ def get_meva_viewer_file(
         path,
         media_type="application/octet-stream",
         filename=path.name,
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        headers={"Cache-Control": "no-cache"},
     )

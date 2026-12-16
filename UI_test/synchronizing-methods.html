@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Synchronizing — UI study | MEVA Cloud</title>
+<link rel="stylesheet" href="../app/assets/css/capsule-workspace.css">
+<link rel="stylesheet" href="../app/assets/css/app-header.css">
+<link rel="stylesheet" href="../app/assets/css/buttons.css">
+<link rel="stylesheet" href="synchronizing-methods.css">
+<script src="../app/assets/js/app-components.js"></script></head>
+<body><meva-header page="Synchronizing"></meva-header>
+<main class="shell sync-study">
+ <div class="capsule-topline"><nav id="study-crumb"></nav><span>CAPSULE 2610230001</span></div>
+ <div class="study-heading"><h1>Synchronizing</h1><span class="study-label">UI TEST · 計算・保存は行いません</span></div>
+ <section class="time-reference" aria-label="時刻基準"><div><span class="label">TIME REFERENCE</span><strong id="time-reference"></strong></div><p>最初の行の左側が、全体の時刻基準です。2行目以降は同期済みのデバイスを基準にします。</p></section>
+ <div class="section-title"><h2>Synchronization</h2><span>上から順に実行</span><button id="add-pair" type="button">＋ ADD PAIR</button></div>
+ <div id="pairs"></div>
+ <p id="study-notice" role="status" aria-live="polite"></p>
+ <p class="study-foot">MP法の左右・初期選択、および複数信号の統合方法は未確定です。UMI（YUBI）は今回のデータに含まれません。</p>
+ <dialog id="manual-dialog" class="clone-dialog" aria-labelledby="manual-title"><h2 id="manual-title">Manual</h2><p id="manual-pair"></p><p>ここから手動同期モーダルを開く想定です。モーダル内部の画面設計は今回の対象外です。</p><form method="dialog"><button>CLOSE</button></form></dialog>
+</main><script src="synchronizing-methods.js"></script></body></html>

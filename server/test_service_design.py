@@ -162,6 +162,21 @@ class ServiceDesignTests(unittest.TestCase):
                 },
             })
             loaded, arrays = read_viewer_bin(output)
+            self.assertEqual(output, meva_dir.parent / "retarget" / "motion.bin")
+            config = {"source": {"file": str(csv_path), "header_row_1based": 1, "sampling_rate_hz": 100.0}}
+            modified = output.stat().st_mtime_ns
+            generate_meva_viewer_bin(root, capsule_id, config)
+            self.assertEqual(output.stat().st_mtime_ns, modified)
+            config["source"]["sampling_rate_hz"] = 30.0
+            generate_meva_viewer_bin(root, capsule_id, config)
+            self.assertEqual(read_viewer_bin(output)[0]["fps"], 30.0)
+            row[MEVA_POSITION_COLUMN_INDICES["Pelvis"][0]] = "9.0"
+            with csv_path.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(header)
+                writer.writerow(row)
+            generate_meva_viewer_bin(root, capsule_id, config)
+            self.assertEqual(float(read_viewer_bin(output)[1]["segment_pos"][0, 0, 0]), 9.0)
 
         self.assertEqual(loaded["format_version"], FORMAT_VERSION)
         self.assertEqual(loaded["capsule_id"], capsule_id)

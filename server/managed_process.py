@@ -4,10 +4,28 @@ import os
 import queue
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Callable, Sequence
+
+
+FROZEN_MODULES = (
+    "server.retarget.primary_retarget",
+    "server.retarget.main_retarget",
+    "server.retarget.post_retarget",
+    "server.retarget.video_export",
+    "server.retarget.tools.view_robot",
+)
+
+
+def python_module_command(module: str, *args: str, flags: tuple[str, ...] = ()) -> list[str]:
+    if getattr(sys, "frozen", False):
+        if module not in FROZEN_MODULES:
+            raise ValueError(f"Module is not available in the distribution: {module}")
+        return [sys.executable, "--run-module", module, *args]
+    return [sys.executable, *flags, "-m", module, *args]
 
 
 class ManagedProcessCancelled(RuntimeError):

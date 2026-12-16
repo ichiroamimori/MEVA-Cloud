@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 
@@ -22,6 +23,13 @@ from server.content_hash import sha256_file
 from server.robot_browser_viewer import browser_viewer_asset_paths
 from server.retarget.robot_motion_viewer import MotionData, RobotViewerModel, load_viewer_motion
 from server.retarget.tools.quaternion_slerp import quaternion_slerp_resample
+
+
+def exporter_sha256():
+    path = Path(__file__)
+    if getattr(sys, "frozen", False):
+        return path.with_suffix(".sha256").read_text(encoding="ascii").strip()
+    return sha256_file(path)
 
 
 def sample_motion(motion: MotionData, start: int, end: int, fps: Fraction):
@@ -221,7 +229,7 @@ def export(args):
                    "count_rule": "ceil(duration * output_fps)", "last_pose": "hold",
                    "position_joint_interpolation": "linear", "root_rotation_interpolation": "shortest_path_slerp"},
         "mujoco_version": mujoco.__version__,
-        "exporter_sha256": sha256_file(Path(__file__)),
+                    "exporter_sha256": exporter_sha256(),
         "ffmpeg_version": subprocess.check_output([ffmpeg, "-version"], text=True).splitlines()[0],
         "encoder": {"name": "libx264", "crf": 20, "preset": "medium"}, "videos": [],
     }

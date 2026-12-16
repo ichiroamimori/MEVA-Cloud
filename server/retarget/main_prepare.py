@@ -169,7 +169,6 @@ def _support_state_and_used_gcp(
             right_used = 1.0
             state = SupportState.SINGLE_RIGHT
     else:
-        # Percentage adjustment for Flying max > 0 is intentionally deferred.
         state = SupportState.FLYING
     return state, left_used, right_used
 

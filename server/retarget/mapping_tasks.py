@@ -161,6 +161,8 @@ DEFAULT_RELATIVE_DIRECTION_GAIN = 0.2
 class RelativeDirectionTask(mink.Task):
     """Keep the world direction between two Body-fixed Robot points."""
 
+    error_kind = "direction"
+
     k = 3
 
     def __init__(

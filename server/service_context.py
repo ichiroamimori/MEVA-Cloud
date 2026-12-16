@@ -6,6 +6,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, field_validator
 
 
+APP_VERSION = "0.0.1"
 IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -103,4 +104,4 @@ def public_service_context() -> dict:
     user["can_replace_standard"] = can_replace_standard(user["role"])
     if workspace["plan"] is not None:
         workspace["plan_label"] = PLAN_LABELS[Plan(workspace["plan"])]
-    return {"user": user, "workspace": workspace}
+    return {"user": user, "workspace": workspace, "version": APP_VERSION}

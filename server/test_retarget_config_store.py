@@ -122,8 +122,8 @@ class RetargetConfigStoreTests(unittest.TestCase):
 
     def test_lists_xenoma_and_legacy_user_config(self) -> None:
         user_directory = (
-            self.workspace / "users" / "local_user" / "retarget_assets"
-            / "configs" / "meva" / "unitree" / "g1_29dof"
+            self.workspace / "users" / "local_user" / "retarget_configs"
+            / "meva" / "unitree" / "g1_29dof"
         )
         user_directory.mkdir(parents=True)
         (user_directory / "walking_test.json").write_text(
@@ -344,7 +344,7 @@ class RetargetConfigStoreTests(unittest.TestCase):
         self.assertEqual(saved["selection"]["scope"], "personal")
         runtime_path = (
             self.workspace / "users" / "local_user" / "capsules" / "2608250002"
-            / "retarget" / "g1_29dof" / "config.json"
+            / "retarget" / "g1_29dof" / "primary_config.json"
         )
         snapshot = json.loads(runtime_path.read_text(encoding="utf-8"))
         self.assertEqual(snapshot["name"], "Factory Picking")

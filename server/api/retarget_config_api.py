@@ -162,9 +162,10 @@ def _capsule_runtime_context(
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     except (FileNotFoundError, OSError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=409, detail="Capsule metadata is unavailable") from exc
-    source_metadata = metadata.get("meva_source") or {}
+    from server.capsule_data import effective_meva
+    source_capsule, source_metadata = effective_meva(capsule)
     source_relative = str(source_metadata.get("file") or "").replace("\\", "/").strip("/")
-    logical_prefix = Path("workspace") / "users" / user_id / "capsules" / capsule_id
+    logical_prefix = Path("workspace") / "users" / user_id / "capsules" / source_capsule.name
     logical_prefix_text = logical_prefix.as_posix() + "/"
     existing_file = str(existing_source.get("file") or "").replace("\\", "/")
     if not source_relative and existing_file.startswith(logical_prefix_text):
@@ -172,9 +173,9 @@ def _capsule_runtime_context(
     relative_path = Path(source_relative)
     if not source_relative or relative_path.is_absolute() or ".." in relative_path.parts:
         raise HTTPException(status_code=409, detail="Capsule MEVA source is unavailable")
-    source_file = (capsule / relative_path).resolve()
+    source_file = (source_capsule / relative_path).resolve()
     try:
-        source_file.relative_to(capsule)
+        source_file.relative_to(source_capsule)
     except ValueError as exc:
         raise HTTPException(
             status_code=409, detail="Capsule MEVA source is unavailable"
@@ -207,17 +208,18 @@ def _capsule_runtime_context(
             or "{segment}_q_gs_{component}"
         ),
     }
+    if source_metadata.get('capsule_grid'):
+        source['capsule_grid'] = True
+        frame_range = {'start': 0, 'stop': int(source_metadata['frame_count']), 'step': 1}
+        sampling = {'rate_fps': float(source_metadata['sampling_rate_hz'])}
+    else:
+        frame_range = deepcopy(existing.get('frame_range') or {'start': 0, 'stop': None, 'step': 1})
+        sampling = deepcopy(existing.get('sampling') or {'rate_fps': 30.0})
     return {
         "capsule_id": capsule_id,
         "source": source,
-        "frame_range": deepcopy(
-            existing.get("frame_range")
-            or {"start": 0, "stop": None, "step": 1}
-        ),
-        "sampling": deepcopy(
-            existing.get("sampling")
-            or {"rate_fps": 30.0}
-        ),
+        "frame_range": frame_range,
+        "sampling": sampling,
         "output": deepcopy(existing.get("output") or {}),
     }
 
@@ -575,7 +577,10 @@ def get_context(
             _normalize_ground_contact_estimation(default_config)
 
     metadata = capsule_metadata(capsule_id, user_id)
-    total_frames = metadata_frame_count(capsule_id, user_id)
+    from server.capsule_data import effective_meva, synchronized, manifest as capsule_manifest
+    capsule_path = workspace_root() / 'users' / user_id / 'capsules' / capsule_id
+    _, effective_source = effective_meva(capsule_path)
+    total_frames = effective_source.get('frame_count') if effective_source.get('capsule_grid') else metadata_frame_count(capsule_id, user_id)
     if total_frames is None and default_config:
         # Backward compatibility for capsules created before metadata included
         # meva_source.frame_count.
@@ -606,7 +611,7 @@ def get_context(
         raise
     except Exception as exc:
         model_metadata["warning"] = f"{type(exc).__name__}: {exc}"
-    source_metadata = metadata.get("meva_source") or {}
+    source_metadata = effective_source
     config_source = (default_config or {}).get("source") or {}
     source_fps = float(
         source_metadata.get("sampling_rate_hz")
@@ -616,6 +621,7 @@ def get_context(
     robot = deepcopy((default_config or {}).get("robot") or {})
     return {
         "capsule_id": capsule_id,
+        "timeline": capsule_manifest(capsule_path).get("timeline") if synchronized(capsule_path) else None,
         "capsule": {
             "id": capsule_id,
             "title": str(metadata.get("title") or capsule_id),

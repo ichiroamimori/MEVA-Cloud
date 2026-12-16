@@ -136,7 +136,7 @@ def config_directory(
     if normalized_scope == "xenoma_standard":
         base = xenoma_assets_root() / "configs"
     elif normalized_scope == "personal":
-        base = workspace_root() / "users" / user_id / "retarget_assets" / "configs"
+        base = workspace_root() / "users" / user_id / "retarget_configs"
     else:
         base = (
             workspace_root() / "workspaces" / DEVELOPMENT_WORKSPACE.workspace_id

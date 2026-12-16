@@ -1261,8 +1261,8 @@ def offsets_path_for_config(
     if not safe.fullmatch(manufacturer) or not safe.fullmatch(variant):
         raise ValueError("Unsafe Robot identity for offset cache")
     return (
-        repo / "workspace" / "users" / "local_user" / "retarget_assets"
-        / "offsets" / "meva" / manufacturer / variant
+        repo / "workspace" / "runtime" / "retarget_offsets"
+        / "meva" / manufacturer / variant
         / f"{fingerprint_hash}.json"
     )
 

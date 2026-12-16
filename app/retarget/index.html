@@ -218,20 +218,6 @@ select{min-width:215px}
 .ik-card .setting-control label{margin:0}
 .ik-card input[type=number]{width:90px;height:34px}
 
-.info-mark{
-  display:inline-flex;align-items:center;justify-content:center;
-  width:18px;height:18px;margin-left:5px;border-radius:50%;
-  border:1px solid #9fb7bb;color:#5f7a7f;background:#fff;
-  font-size:11px;font-weight:900;cursor:help;vertical-align:middle;position:relative
-}
-.info-mark .info-pop{
-  display:none;position:absolute;z-index:50;left:24px;top:-8px;
-  width:300px;padding:10px 12px;border:1px solid var(--line);
-  border-radius:10px;background:#fff;color:var(--ink);font-size:11px;
-  font-weight:500;line-height:1.5;box-shadow:0 10px 28px rgba(20,65,70,.14)
-}
-.info-mark:hover .info-pop,.info-mark:focus .info-pop{display:block}
-
 .joint-limit-grid{
   display:grid;grid-template-columns:auto 1fr 1fr;gap:8px 12px;align-items:end
 }
@@ -360,7 +346,7 @@ select{min-width:215px}
 .ik-convergence-grid .setting-control label{white-space:nowrap}
 .ik-convergence-grid input[type=number]{width:100%;max-width:none;min-width:0}
 
-.info-mark{flex:0 0 auto}
+
 
 @media(max-width:1180px){
   .ik-condition-grid{grid-template-columns:1fr}
@@ -1443,6 +1429,8 @@ input[type="checkbox"]{
   justify-content:flex-end;
 }
 .target-robot-select{min-width:0;width:100%}
+#targetRobotControl[data-fixed="true"]{cursor:help}
+#targetRobotControl[data-fixed="true"] select{pointer-events:none}
 .self-collision-card .self-collision-algorithm-row .setting-control{min-width:0}
 @media(max-width:1100px){
   .self-collision-card .ik-one-line{flex-wrap:wrap}
@@ -1478,40 +1466,25 @@ input[type="checkbox"]{
 .config-metadata-row strong{color:var(--ink)}
 .config-metadata-row .btn{padding:4px 8px;font-size:9px}
 
+
+.error-reference-controls{
+  margin-left:auto;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:10px 20px;
+}
+@media(max-width:900px){
+  .error-reference-controls{width:100%}
+}
 </style>
-</head>
-<body>
-<header>
-  <div class="brand"><span class="brand-mark"></span><span>MEVA Cloud</span><span class="product-context">Retargeting</span></div>
-  <div class="user-menu-wrap" id="userMenuWrap">
-    <button class="user-menu-trigger" id="userMenuTrigger" type="button" aria-haspopup="menu" aria-expanded="false">
-      <span id="userMenuTriggerName">Zenosuke Miyamoto</span><span class="user-menu-chevron" aria-hidden="true">▾</span>
-    </button>
-    <div class="user-menu" id="userMenu" role="menu" hidden>
-      <div class="user-menu-head">
-        <div class="user-menu-name" id="userMenuName">Zenosuke Miyamoto</div>
-        <div class="user-menu-role" id="userMenuRole">System Admin</div>
-        <div class="user-menu-workspace" id="userMenuWorkspace">MEVA Cloud Development</div>
-      </div>
-      <div class="user-menu-section">
-        <div class="user-menu-label">Compute</div>
-        <label class="compute-option">
-          <input type="radio" name="computeBackend" value="local_python">
-          <span>Your PC</span>
-        </label>
-        <label class="compute-option">
-          <input type="radio" name="computeBackend" value="remote_python">
-          <span>Compute PC</span>
-        </label>
-      </div>
-    </div>
-  </div>
-</header>
+<link rel="stylesheet" href="/assets/css/app-header.css"><link rel="stylesheet" href="/assets/css/help.css?v=20261101-help-1"><link rel="stylesheet" href="/assets/css/buttons.css?v=20261101-common-2"><link rel="stylesheet" href="/assets/css/retarget-layout.css?v=20261101-common-buttons-1"></head>
+<body data-retarget-header="true">
+<script src="/assets/js/app-components.js"></script><link rel="stylesheet" href="/assets/css/capsule-context.css?v=20261104-layout3"><script src="/assets/js/capsule-context.js?v=20261104-layout3"></script><meva-header page="Retargeting"></meva-header>
 
 <main class="shell">
-  <div class="page-context">
-    <div class="crumb"><a href="../" style="color:inherit">My Capsules</a> / <a id="capsuleBack" href="../capsule/" style="color:inherit">—</a></div>
-  </div>
+  <meva-capsule-context hide-title capsule-link></meva-capsule-context>
 
 
   <div class="stage-bar">
@@ -1521,17 +1494,17 @@ input[type="checkbox"]{
       <button class="stage-tab" type="button" data-tab="modify-z">Post <span class="tab-state">Next</span></button>
       <button class="stage-tab" type="button" data-tab="translate">Translate <span class="tab-state">Later</span></button>
     </nav>
-    <button class="btn" id="videoExportBtn" type="button">VIDEO EXPORT</button>
-    <button class="btn" id="robotViewerBtn" type="button" title="選択中のRetargeting結果をBrowser Robot Viewerで開く">VIEWER</button>
-    <span id="robotViewerStatus" role="status" style="font-size:12px;max-width:180px;overflow-wrap:anywhere"></span>
-    <button class="btn view-data-top" id="viewResultBtn" type="button">VIEW DATA</button>
+    <button class="btn stage-action" id="videoExportBtn" type="button">VIDEO EXPORT</button>
+    <button class="btn stage-action" id="robotViewerBtn" type="button" title="選択中のRetargeting結果をBrowser Robot Viewerで開く">MuJoCo VIEWER</button>
+    <button class="btn view-data-top stage-action" id="viewResultBtn" type="button">VIEW DATA</button>
   </div>
+  <div id="robotViewerStatus" class="viewer-launch-status" role="status"></div>
 
   <div class="tab-page active" id="tab-mapping">
   <div class="summary">
-    <div class="card"><div class="k">Capsule</div><div class="v" id="capsuleSummary">—</div><div class="frame-count" id="frameCount">—</div></div>
+    
     <div class="card"><div class="k">Source</div><div class="v">MEVA / 18 segments</div></div>
-    <div class="card"><div class="k">Target Robot</div><div class="v"><select id="targetRobotSelect" class="retargeted-data-select target-robot-select" aria-label="Target Robot"></select></div></div>
+    <div class="card"><div class="k">Target Robot</div><div class="v" id="targetRobotControl"><select id="targetRobotSelect" class="retargeted-data-select target-robot-select" aria-label="Target Robot" disabled></select></div></div>
     <div class="card">
       <div class="k">Primary Data ID</div>
       <div class="v">
@@ -1551,12 +1524,12 @@ input[type="checkbox"]{
         <div class="operation-left">
           <div>
             <div class="config-label-row">
-              <label for="configName">Config name</label>
+              <label for="configName">CONFIG NAME</label>
               <span class="config-dirty-indicator" id="configDirtyIndicator" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
             </div>
             <select class="config-name" id="configName" aria-label="Config name"></select>
           </div>
-          <button class="btn" type="button" id="resetBtn">Reset</button>
+          <button class="btn" type="button" id="resetBtn">RESET</button>
           <button class="btn primary" type="button" id="changeDefaultBtn">SAVE CONFIG</button>
         </div>
         <div class="retarget-actions">
@@ -1568,9 +1541,9 @@ input[type="checkbox"]{
             <label for="endFrame">END FRAME</label>
             <input id="endFrame" type="number" min="0" step="1">
           </div>
-          <div class="frame-range-control">
-            <label for="samplingRate">SAMPLING RATE (fps)</label>
-            <input id="samplingRate" type="number" min="0.1" step="0.1" value="30">
+          <div class="frame-range-control sampling-control">
+            <label for="samplingRate">SAMPLING RATE</label>
+            <div class="sampling-value"><input id="samplingRate" type="number" min="0.1" step="0.1" value="30"><span class="sampling-unit">FPS</span></div>
           </div>
             <div class="run-action-block">
               <div class="run-status-row"><div class="run-status" id="runStatus">Ready</div><button class="run-cancel" id="primaryCancelBtn" type="button" hidden>[ESC] Cancel</button></div>
@@ -1587,6 +1560,14 @@ input[type="checkbox"]{
       </div>
       <div class="config-metadata-row" id="primaryConfigMetadata"></div>
 
+      <div class="section-title error-reference-section">Error Reference Values</div>
+      <div class="ik-condition-wrap error-reference-section"><div class="ik-card"><div class="ik-one-line error-reference-row">
+        <div class="ik-card-title">Equivalent Error Values</div>
+        <div class="error-reference-controls">
+          <div class="setting-control"><label for="primaryErrorDistance">Distance (mm)</label><input id="primaryErrorDistance" type="number" min="0.000001" step="any" value="10" style="width:110px"></div>
+          <div class="setting-control"><label for="primaryErrorAngle">Angle (deg)</label><input id="primaryErrorAngle" type="number" min="0.000001" step="any" value="1" style="width:110px"></div>
+        </div>
+      </div></div></div>
       <div class="section-title">Ground Contact Setting</div>
       <div class="ik-condition-wrap primary-ground-setting">
         <div class="ik-condition-grid">
@@ -1594,9 +1575,7 @@ input[type="checkbox"]{
             <div class="ik-one-line main-ground-estimation-row">
               <div class="ik-title-line">
                 <div class="ik-card-title">Foot-to-ground offset</div>
-                <span class="info-mark" tabindex="0">?
-                  <span class="info-pop">Foot座標原点からGroundまでの固定Z offsetです。MEVA値はPrimary Targetへ保存され、Robot値はRobot manifestの確定値を使用します。</span>
-                </span>
+                <button type="button" class="help-trigger" data-help="retarget.foot_offset" aria-label="Help">?</button>
               </div>
               <div class="ik-flex-spacer"></div>
               <div class="setting-control">
@@ -1614,7 +1593,7 @@ input[type="checkbox"]{
             <div class="ik-one-line">
               <div class="ik-title-line">
                 <div class="ik-card-title">Self-collision avoidance</div>
-                <span class="info-mark" tabindex="0">?<span class="info-pop">Robot XMLのcollision GEOMとexcludeから対象Pairを生成します。負の距離も許容するSoft penaltyで、他のJointによる回避を可能にします。</span></span>
+                <button type="button" class="help-trigger" data-help="retarget.self_collision" aria-label="Help">?</button>
                 <div class="inline-enabled">
                   <input id="selfCollisionEnabled" type="checkbox">
                   <label for="selfCollisionEnabled">Enabled</label>
@@ -1644,9 +1623,7 @@ input[type="checkbox"]{
             <div class="ik-one-line">
               <div class="ik-title-line">
                 <div class="ik-card-title">IK convergence</div>
-                <span class="info-mark" tabindex="0">?
-                  <span class="info-pop">全Robot Joint角の最大変化量がStop Δjoint以下の状態が指定回数連続したら収束として終了します。収束しない場合だけMax iterationsまで計算します。</span>
-                </span>
+                <button type="button" class="help-trigger" data-help="retarget.ik_convergence" aria-label="Help">?</button>
               </div>
               <div class="ik-flex-spacer"></div>
               <div class="setting-control">
@@ -1668,9 +1645,7 @@ input[type="checkbox"]{
             <div class="ik-one-line">
               <div class="ik-title-line">
                 <div class="ik-card-title">Temporal regularization</div>
-                <span class="info-mark" tabindex="0">?
-                  <span class="info-pop">前フレームの最終Joint姿勢に近いIK解を弱く優先します。各フレーム内の反復では同じ前フレーム姿勢を参照します。</span>
-                </span>
+                <button type="button" class="help-trigger" data-help="retarget.temporal_regularization" aria-label="Help">?</button>
                 <div class="inline-enabled">
                   <input id="temporalEnabled" type="checkbox">
                   <label for="temporalEnabled">Enabled</label>
@@ -1688,9 +1663,7 @@ input[type="checkbox"]{
             <div class="ik-one-line">
               <div class="ik-title-line">
                 <div class="ik-card-title">Pelvis → Foot direction</div>
-                <span class="info-mark" tabindex="0">?
-                  <span class="info-pop">同一フレーム内で、MEVAのPelvis→FootベクトルとRobotのPelvis→Footベクトルの方向だけを一致させます。ベクトルは正規化するため距離は拘束しません。</span>
-                </span>
+                <button type="button" class="help-trigger" data-help="retarget.pelvis_foot_direction" aria-label="Help">?</button>
                 <div class="inline-enabled">
                   <input id="pelvisFootDirectionEnabled" type="checkbox">
                   <label for="pelvisFootDirectionEnabled">Enabled</label>
@@ -1719,9 +1692,7 @@ input[type="checkbox"]{
               <div class="ik-one-line">
                 <div class="ik-title-line">
                   <div class="ik-card-title">Joint-limit avoidance</div>
-                  <span class="info-mark" tabindex="0">?
-                    <span class="info-pop">中央の安全域では作用せず、limit zoneに入ると安全域境界へ戻す位置コストがBase costからMax costまで増加します。hard XML limitは別途維持します。</span>
-                  </span>
+                  <button type="button" class="help-trigger" data-help="retarget.joint_limit" aria-label="Help">?</button>
                   <div class="inline-enabled">
                     <input id="jointLimitEnabled" type="checkbox">
                     <label for="jointLimitEnabled">Enabled</label>
@@ -1747,9 +1718,7 @@ input[type="checkbox"]{
               <div class="ik-one-line">
                 <div class="ik-title-line">
                   <div class="ik-card-title">Joint velocity limit</div>
-                  <span class="info-mark" tabindex="0">?
-                    <span class="info-pop">前フレーム最終Joint角を基準に、現在フレームで取り得るJoint角をhard constraintで制限します。3なら3π rad/sです。</span>
-                  </span>
+                  <button type="button" class="help-trigger" data-help="retarget.joint_velocity" aria-label="Help">?</button>
                   <div class="inline-enabled">
                     <input id="velocityLimitEnabled" type="checkbox">
                     <label for="velocityLimitEnabled">Enabled</label>
@@ -1767,9 +1736,7 @@ input[type="checkbox"]{
               <div class="ik-one-line">
                 <div class="ik-title-line">
                   <div class="ik-card-title">Joint acceleration limit</div>
-                  <span class="info-mark" tabindex="0">?
-                    <span class="info-pop">全hinge Jointに共通の加速度soft limitを設定します。旧ConfigのJoint別overrideも引き続き読み込めます。</span>
-                  </span>
+                  <button type="button" class="help-trigger" data-help="retarget.joint_acceleration" aria-label="Help">?</button>
                   <div class="inline-enabled">
                     <input id="accelerationLimitEnabled" type="checkbox">
                     <label for="accelerationLimitEnabled">Enabled</label>
@@ -1782,7 +1749,7 @@ input[type="checkbox"]{
                 </div>
                 <div class="setting-control">
                   <label for="accelerationWeightAt2x">Acc. Weight at 2× Limit</label>
-                  <span class="info-mark" tabindex="0">?<span class="info-pop">加速度がLimit以内ならweight 0、超過後は線形に増え、2× Limitでこのweightになります。</span></span>
+                  <button type="button" class="help-trigger" data-help="retarget.acceleration_weight" aria-label="Help">?</button>
                   <input id="accelerationWeightAt2x" type="number" min="0" step="0.01" value="0.1">
                 </div>
               </div>
@@ -1795,10 +1762,10 @@ input[type="checkbox"]{
       <div class="link-mapping-head">
         Link / Joint Mapping
         <span id="modelDofSummary" class="joint-chip">—</span>
-        <span class="info-mark" tabindex="0">?<span class="info-pop">Link = 剛体、Joint = Link間の可動部です。Joint行は構造確認用で、MEVA Segmentの割り当て対象にはしません。</span></span>
+        <button type="button" class="help-trigger" data-help="retarget.link_joint_mapping" aria-label="Help">?</button>
         <span class="mapping-gain-control primary-only-setting">
           <label for="analyticJointTargetGain">Analytic task gain</label>
-          <span class="info-mark" tabindex="0">?<span class="info-pop">Joint列で指定した解析的Joint Targetを、各IK反復でどの割合だけ反映するかを指定します。(0, 1] の範囲です。</span></span>
+          <button type="button" class="help-trigger" data-help="retarget.analytic_gain" aria-label="Help">?</button>
           <input id="analyticJointTargetGain" type="number" min="0.01" max="1" step="0.05" value="0.1">
         </span>
       </div>
@@ -1930,7 +1897,7 @@ input[type="checkbox"]{
 
         <aside class="palette">
           <h3>MEVA Segments</h3>
-          <div class="help">現在どのSegmentが使用中かを確認できます。割り当て操作はRobot Link側のプルダウンで行います。</div>
+          
           <div class="segment-group"><div class="segment-group-title">TRUNK</div>
             <div class="segment used">Pelvis</div><div class="segment">LumbarSpine</div><div class="segment">Thoracic2</div><div class="segment used">Thoracic2+LumberSpine</div><div class="segment">Head</div>
           </div>
@@ -1952,12 +1919,12 @@ input[type="checkbox"]{
           <div class="operation-left">
             <div>
               <div class="config-label-row">
-                <label for="configNameBottom">Config name</label>
+                <label for="configNameBottom">CONFIG NAME</label>
                 <span class="config-dirty-indicator" id="configDirtyIndicatorBottom" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
               </div>
               <select class="config-name" id="configNameBottom" aria-label="Config name"></select>
             </div>
-            <button class="btn" type="button" id="resetBottomBtn">Reset</button>
+            <button class="btn" type="button" id="resetBottomBtn">RESET</button>
               <button class="btn primary" type="button" id="changeDefaultBottomBtn">SAVE CONFIG</button>
           </div>
           <div class="retarget-actions">
@@ -1969,9 +1936,9 @@ input[type="checkbox"]{
               <label for="endFrameBottom">End Frame</label>
               <input id="endFrameBottom" type="number" min="0" step="1">
             </div>
-            <div class="frame-range-control">
-              <label for="samplingRateBottom">Sampling Rate (fps)</label>
-              <input id="samplingRateBottom" type="number" min="0.1" step="0.1" value="30">
+            <div class="frame-range-control sampling-control">
+              <label for="samplingRateBottom">SAMPLING RATE</label>
+              <div class="sampling-value"><input id="samplingRateBottom" type="number" min="0.1" step="0.1" value="30"><span class="sampling-unit">FPS</span></div>
             </div>
             <div class="run-action-block">
               <div class="run-status-row"><div class="run-status" id="runStatusBottom">Ready</div><button class="run-cancel" id="primaryCancelBottomBtn" type="button" hidden>[ESC] Cancel</button></div>
@@ -1987,7 +1954,7 @@ input[type="checkbox"]{
 
   <div class="tab-page" id="tab-primary">
     <div class="summary">
-      <div class="card"><div class="k">Capsule</div><div class="v" id="mainCapsuleSummary">—</div><div class="frame-count" id="mainFrameCount">—</div></div>
+      <div class="card" hidden><div class="k">Capsule</div><div class="v" id="mainCapsuleSummary">—</div><div class="frame-count" id="mainFrameCount">—</div></div>
       <div class="card"><div class="k">Source</div><div class="v">MEVA / 18 segments</div></div>
       <div class="card"><div class="k">Target Robot</div><div class="v" id="mainTargetRobotSummary">—</div></div>
       <div class="card">
@@ -2011,12 +1978,12 @@ input[type="checkbox"]{
           <div class="operation-left">
             <div>
               <div class="config-label-row">
-                <label for="mainConfigName">Config name</label>
+                <label for="mainConfigName">CONFIG NAME</label>
                 <span class="config-dirty-indicator" id="mainConfigDirtyIndicator" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
               </div>
               <select class="config-name" id="mainConfigName" aria-label="Main config name"></select>
             </div>
-            <button class="btn" type="button" id="mainResetBtn">Reset</button>
+            <button class="btn" type="button" id="mainResetBtn">RESET</button>
             <button class="btn primary" type="button" id="mainChangeDefaultBtn">SAVE CONFIG</button>
           </div>
           <div class="retarget-actions">
@@ -2028,9 +1995,9 @@ input[type="checkbox"]{
               <label for="mainEndFrame">END FRAME</label>
               <input id="mainEndFrame" type="number" readonly>
             </div>
-            <div class="frame-range-control">
-              <label for="mainSamplingRate">SAMPLING RATE (fps)</label>
-              <input id="mainSamplingRate" type="number" readonly disabled>
+            <div class="frame-range-control sampling-control">
+              <label for="mainSamplingRate">SAMPLING RATE</label>
+              <div class="sampling-value"><input id="mainSamplingRate" type="number" readonly disabled><span class="sampling-unit">FPS</span></div>
             </div>
             <div class="run-action-block">
               <div class="run-status-row"><div class="run-status" id="mainRunStatus">Primary結果を選択してください。</div><button class="run-cancel" id="mainCancelBtn" type="button" hidden>[ESC] Cancel</button></div>
@@ -2044,13 +2011,21 @@ input[type="checkbox"]{
         </div>
         <div class="config-metadata-row" id="mainConfigMetadata"></div>
 
-        <div class="section-title" style="margin-top:18px">Ground Contact Setting</div>
-        <p class="muted">Special coordinate calculation: the lowest sole point determines a shared Z correction for all four points. Foot Sole XYZ weights control IK influence (default: X/Y = 0, Z = 1).</p>
+      <div class="section-title error-reference-section">Error Reference Values</div>
+      <div class="ik-condition-wrap error-reference-section"><div class="ik-card"><div class="ik-one-line error-reference-row">
+        <div class="ik-card-title">Equivalent Error Values</div>
+        <div class="error-reference-controls">
+          <div class="setting-control"><label for="mainErrorDistance">Distance (mm)</label><input id="mainErrorDistance" type="number" min="0.000001" step="any" value="10" style="width:110px"></div>
+          <div class="setting-control"><label for="mainErrorAngle">Angle (deg)</label><input id="mainErrorAngle" type="number" min="0.000001" step="any" value="1" style="width:110px"></div>
+        </div>
+      </div></div></div>
+        <div class="section-title" style="margin-top:18px">Ground Contact Setting <button type="button" class="help-trigger" data-help="retarget.main_ground_contact" aria-label="Help">?</button></div>
+        
         <div class="ik-condition-wrap">
           <div class="ik-condition-grid">
             <div class="ik-card" style="grid-column:1 / -1">
               <div class="ik-one-line main-ground-estimation-row">
-                <div class="ik-title-line"><div class="ik-card-title">Foot-to-ground offset</div></div>
+                <div class="ik-title-line"><div class="ik-card-title">Foot-to-ground offset</div><button type="button" class="help-trigger" data-help="retarget.main_foot_offset" aria-label="Help">?</button></div>
                 <div class="ik-flex-spacer"></div>
                 <div class="setting-control"><label for="mainMevaFootGroundOffset">MEVA (m)</label><input id="mainMevaFootGroundOffset" type="number" disabled></div>
                 <div class="setting-control"><label for="mainRobotFootGroundOffset">Robot (m)</label><input id="mainRobotFootGroundOffset" type="number" disabled></div>
@@ -2058,7 +2033,7 @@ input[type="checkbox"]{
             </div>
             <div class="ik-card" style="grid-column:1 / -1">
               <div class="ik-one-line main-ground-estimation-row">
-                <div class="ik-title-line"><div class="ik-card-title">Ground contact probability</div></div>
+                <div class="ik-title-line"><div class="ik-card-title">Ground contact probability</div><button type="button" class="help-trigger" data-help="retarget.main_gcp" aria-label="Help">?</button></div>
                 <div class="ik-flex-spacer"></div>
                 <div class="setting-control">
                   <label for="mainGcpSmoothingMs">Average time (ms)</label>
@@ -2078,41 +2053,15 @@ input[type="checkbox"]{
                 </div>
               </div>
             </div>
-            <div class="ik-card" style="grid-column:1 / -1">
-              <div class="ik-one-line main-ground-estimation-row">
-                <div class="ik-title-line"><div class="ik-card-title">Flying / Support State</div></div>
-                <div class="ik-flex-spacer"></div>
-                <div class="setting-control">
-                  <label for="mainFlyingMinPercent">Flying min (%)</label>
-                  <input id="mainFlyingMinPercent" type="number" min="0" max="100" step="0.1" value="0">
-                </div>
-                <div class="setting-control">
-                  <label for="mainFlyingMaxPercent">Flying max (%)</label>
-                  <input id="mainFlyingMaxPercent" type="number" min="0" max="100" step="0.1" value="0">
-                </div>
-              </div>
-            </div>
-            <div class="ik-card" style="grid-column:1 / -1">
-              <div class="ik-one-line main-ground-estimation-row">
-                <div class="ik-title-line"><div class="ik-card-title">Ground contact height correction</div></div>
-                <div class="ik-flex-spacer"></div>
-                <div class="setting-control">
-                  <label for="mainFullCorrectionHeight">Full correction height (m)</label>
-                  <input id="mainFullCorrectionHeight" type="number" min="0" step="0.001" value="0.02">
-                </div>
-                <div class="setting-control">
-                  <label for="mainNoCorrectionHeight">No correction height (m)</label>
-                  <input id="mainNoCorrectionHeight" type="number" min="0" step="0.001" value="0.04">
-                </div>
-              </div>
-            </div>
+            <input id="mainFlyingMinPercent" type="hidden" value="0">
+            <input id="mainFlyingMaxPercent" type="hidden" value="0">
+            <input id="mainFullCorrectionHeight" type="hidden" value="0.02">
+            <input id="mainNoCorrectionHeight" type="hidden" value="0.04">
             <div class="ik-card" style="grid-column:1 / -1">
               <div class="ik-one-line main-ground-estimation-row">
                 <div class="ik-title-line">
                   <div class="ik-card-title">Global contact anchoring</div>
-                  <span class="info-mark" tabindex="0">?
-                    <span class="info-pop">Main IK後の姿勢を変えず、接地中のFoot contact GEOMをWorld XYへ固定します。変更するのはroot World X/Yだけです。</span>
-                  </span>
+                  <button type="button" class="help-trigger" data-help="retarget.main_global_anchor" aria-label="Help">?</button>
                   <div class="inline-enabled">
                     <input id="mainGlobalContactAnchoringEnabled" type="checkbox" checked>
                     <label for="mainGlobalContactAnchoringEnabled">Enabled</label>
@@ -2131,12 +2080,12 @@ input[type="checkbox"]{
             <div class="operation-left">
               <div>
                 <div class="config-label-row">
-                  <label for="mainConfigNameBottom">Config name</label>
+                  <label for="mainConfigNameBottom">CONFIG NAME</label>
                   <span class="config-dirty-indicator" id="mainConfigDirtyIndicatorBottom" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
                 </div>
                 <select class="config-name" id="mainConfigNameBottom" aria-label="Main config name"></select>
               </div>
-              <button class="btn" type="button" id="mainResetBottomBtn">Reset</button>
+              <button class="btn" type="button" id="mainResetBottomBtn">RESET</button>
               <button class="btn primary" type="button" id="mainChangeDefaultBottomBtn">SAVE CONFIG</button>
             </div>
             <div class="retarget-actions">
@@ -2148,9 +2097,9 @@ input[type="checkbox"]{
                 <label for="mainEndFrameBottom">End Frame</label>
                 <input id="mainEndFrameBottom" type="number" readonly>
               </div>
-              <div class="frame-range-control">
-                <label for="mainSamplingRateBottom">Sampling Rate (fps)</label>
-                <input id="mainSamplingRateBottom" type="number" readonly disabled>
+              <div class="frame-range-control sampling-control">
+                <label for="mainSamplingRateBottom">SAMPLING RATE</label>
+                <div class="sampling-value"><input id="mainSamplingRateBottom" type="number" readonly disabled><span class="sampling-unit">FPS</span></div>
               </div>
               <div class="run-action-block">
                 <div class="run-status-row"><div class="run-status" id="mainRunStatusBottom">Primary結果を選択してください。</div><button class="run-cancel" id="mainCancelBottomBtn" type="button" hidden>[ESC] Cancel</button></div>
@@ -2165,7 +2114,7 @@ input[type="checkbox"]{
 
   <div class="tab-page" id="tab-modify-z">
     <div class="summary">
-      <div class="card"><div class="k">Capsule</div><div class="v" id="postCapsuleSummary">—</div><div class="frame-count" id="postFrameCount">—</div></div>
+      <div class="card" hidden><div class="k">Capsule</div><div class="v" id="postCapsuleSummary">—</div><div class="frame-count" id="postFrameCount">—</div></div>
       <div class="card"><div class="k">Source</div><div class="v">MEVA / 18 segments</div></div>
       <div class="card"><div class="k">Target Robot</div><div class="v" id="postTargetRobotSummary">—</div></div>
       <div class="card">
@@ -2194,12 +2143,12 @@ input[type="checkbox"]{
           <div class="operation-left">
             <div>
               <div class="config-label-row">
-                <label for="postConfigName">Config name</label>
+                <label for="postConfigName">CONFIG NAME</label>
                 <span class="config-dirty-indicator" id="postConfigDirtyIndicator" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
               </div>
               <select class="config-name" id="postConfigName" aria-label="Main config name"></select>
             </div>
-            <button class="btn" type="button" id="postResetBtn">Reset</button>
+            <button class="btn" type="button" id="postResetBtn">RESET</button>
             <button class="btn primary" type="button" id="postChangeDefaultBtn">SAVE CONFIG</button>
           </div>
           <div class="retarget-actions">
@@ -2211,9 +2160,9 @@ input[type="checkbox"]{
               <label for="postEndFrame">END FRAME</label>
               <input id="postEndFrame" type="number" readonly>
             </div>
-            <div class="frame-range-control">
-              <label for="postSamplingRate">SAMPLING RATE (fps)</label>
-              <input id="postSamplingRate" type="number" readonly disabled>
+            <div class="frame-range-control sampling-control">
+              <label for="postSamplingRate">SAMPLING RATE</label>
+              <div class="sampling-value"><input id="postSamplingRate" type="number" readonly disabled><span class="sampling-unit">FPS</span></div>
             </div>
             <div class="run-action-block">
               <div class="run-status-row"><div class="run-status" id="postRunStatus">Main結果を選択してください。</div><button class="run-cancel" id="postCancelBtn" type="button" hidden>[ESC] Cancel</button></div>
@@ -2227,8 +2176,16 @@ input[type="checkbox"]{
         </div>
         <div class="config-metadata-row" id="postConfigMetadata"></div>
 
-        <div class="section-title" style="margin-top:18px">Ground Contact Setting</div>
-        <p class="muted">Special coordinate calculation: Ground Contact generates sole position targets from the Main result using the GCP settings below. The lowest sole point determines a shared Z correction for all four points. Foot Sole XYZ weights control IK influence (default: X/Y = 0, Z = 1). The Main result is the initial pose, not an implicit position constraint.</p>
+      <div class="section-title error-reference-section">Error Reference Values</div>
+      <div class="ik-condition-wrap error-reference-section"><div class="ik-card"><div class="ik-one-line error-reference-row">
+        <div class="ik-card-title">Equivalent Error Values</div>
+        <div class="error-reference-controls">
+          <div class="setting-control"><label for="postErrorDistance">Distance (mm)</label><input id="postErrorDistance" type="number" min="0.000001" step="any" value="10" style="width:110px"></div>
+          <div class="setting-control"><label for="postErrorAngle">Angle (deg)</label><input id="postErrorAngle" type="number" min="0.000001" step="any" value="1" style="width:110px"></div>
+        </div>
+      </div></div></div>
+        <div class="section-title" style="margin-top:18px">Ground Contact Setting <button type="button" class="help-trigger" data-help="retarget.post_ground_contact" aria-label="Help">?</button></div>
+        
         <div class="ik-condition-wrap">
           <div class="ik-condition-grid">
             <div class="ik-card" style="grid-column:1 / -1">
@@ -2261,41 +2218,15 @@ input[type="checkbox"]{
                 </div>
               </div>
             </div>
-            <div class="ik-card" style="grid-column:1 / -1">
-              <div class="ik-one-line main-ground-estimation-row">
-                <div class="ik-title-line"><div class="ik-card-title">Flying / Support State</div></div>
-                <div class="ik-flex-spacer"></div>
-                <div class="setting-control">
-                  <label for="postFlyingMinPercent">Flying min (%)</label>
-                  <input id="postFlyingMinPercent" type="number" min="0" max="100" step="0.1" value="0">
-                </div>
-                <div class="setting-control">
-                  <label for="postFlyingMaxPercent">Flying max (%)</label>
-                  <input id="postFlyingMaxPercent" type="number" min="0" max="100" step="0.1" value="0">
-                </div>
-              </div>
-            </div>
-            <div class="ik-card" style="grid-column:1 / -1">
-              <div class="ik-one-line main-ground-estimation-row">
-                <div class="ik-title-line"><div class="ik-card-title">Ground contact height correction</div></div>
-                <div class="ik-flex-spacer"></div>
-                <div class="setting-control">
-                  <label for="postFullCorrectionHeight">Full correction height (m)</label>
-                  <input id="postFullCorrectionHeight" type="number" min="0" step="0.001" value="0.02">
-                </div>
-                <div class="setting-control">
-                  <label for="postNoCorrectionHeight">No correction height (m)</label>
-                  <input id="postNoCorrectionHeight" type="number" min="0" step="0.001" value="0.04">
-                </div>
-              </div>
-            </div>
+            <input id="postFlyingMinPercent" type="hidden" value="0">
+            <input id="postFlyingMaxPercent" type="hidden" value="0">
+            <input id="postFullCorrectionHeight" type="hidden" value="0.02">
+            <input id="postNoCorrectionHeight" type="hidden" value="0.04">
             <div class="ik-card" style="grid-column:1 / -1">
               <div class="ik-one-line main-ground-estimation-row">
                 <div class="ik-title-line">
                   <div class="ik-card-title">Global contact anchoring</div>
-                  <span class="info-mark" tabindex="0">?
-                    <span class="info-pop">Main IK後の姿勢を変えず、接地中のFoot contact GEOMをWorld XYへ固定します。変更するのはroot World X/Yだけです。</span>
-                  </span>
+                  <button type="button" class="help-trigger" data-help="retarget.post_global_anchor" aria-label="Help">?</button>
                   <div class="inline-enabled">
                     <input id="postGlobalContactAnchoringEnabled" type="checkbox" checked>
                     <label for="postGlobalContactAnchoringEnabled">Enabled</label>
@@ -2314,9 +2245,7 @@ input[type="checkbox"]{
               <div class="ik-one-line main-ground-estimation-row">
                 <div class="ik-title-line">
                   <div class="ik-card-title">Relative contact position weight</div>
-                  <span class="info-mark" tabindex="0">?
-                    <span class="info-pop">main result folder の post.json から生成される左右のPosition Targetに適用するXYZ weightです。</span>
-                  </span>
+                  <button type="button" class="help-trigger" data-help="retarget.relative_contact_weight" aria-label="Help">?</button>
                 </div>
                 <div class="ik-flex-spacer"></div>
                 <div class="setting-control"><label for="postPositionWeightX">X</label><input id="postPositionWeightX" type="number" min="0" step="0.01" value="100.00"></div>
@@ -2335,12 +2264,12 @@ input[type="checkbox"]{
             <div class="operation-left">
               <div>
                 <div class="config-label-row">
-                  <label for="postConfigNameBottom">Config name</label>
+                  <label for="postConfigNameBottom">CONFIG NAME</label>
                   <span class="config-dirty-indicator" id="postConfigDirtyIndicatorBottom" title="Unsaved config changes" aria-label="Unsaved config changes" hidden>*</span>
                 </div>
                 <select class="config-name" id="postConfigNameBottom" aria-label="Main config name"></select>
               </div>
-              <button class="btn" type="button" id="postResetBottomBtn">Reset</button>
+              <button class="btn" type="button" id="postResetBottomBtn">RESET</button>
               <button class="btn primary" type="button" id="postChangeDefaultBottomBtn">SAVE CONFIG</button>
             </div>
             <div class="retarget-actions">
@@ -2352,9 +2281,9 @@ input[type="checkbox"]{
                 <label for="postEndFrameBottom">End Frame</label>
                 <input id="postEndFrameBottom" type="number" readonly>
               </div>
-              <div class="frame-range-control">
-                <label for="postSamplingRateBottom">Sampling Rate (fps)</label>
-                <input id="postSamplingRateBottom" type="number" readonly disabled>
+              <div class="frame-range-control sampling-control">
+                <label for="postSamplingRateBottom">SAMPLING RATE</label>
+                <div class="sampling-value"><input id="postSamplingRateBottom" type="number" readonly disabled><span class="sampling-unit">FPS</span></div>
               </div>
               <div class="run-action-block">
                 <div class="run-status-row"><div class="run-status" id="postRunStatusBottom">Main結果を選択してください。</div><button class="run-cancel" id="postCancelBottomBtn" type="button" hidden>[ESC] Cancel</button></div>
@@ -2415,7 +2344,7 @@ input[type="checkbox"]{
       </div>
 
       <span id="dataRobotViewerStatus" role="status" style="font-size:12px;max-width:180px;overflow-wrap:anywhere"></span>
-      <button class="btn" id="dataRobotViewerBtn" type="button" style="flex-shrink:0" title="選択中のRetargeting結果をBrowser Robot Viewerで開く">VIEWER</button>
+      <button class="btn" id="dataRobotViewerBtn" type="button" style="flex-shrink:0" title="選択中のRetargeting結果をBrowser Robot Viewerで開く">MuJoCo VIEWER</button>
       <button class="result-modal-close" id="rvCloseBtn" type="button">×</button>
     </div>
 
@@ -2558,7 +2487,7 @@ input[type="checkbox"]{
       <button class="result-modal-close" id="saveConfigCloseBtn" type="button">×</button>
     </div>
     <div class="save-config-body">
-      <label for="saveConfigName">Config name</label>
+      <label for="saveConfigName">CONFIG NAME</label>
       <input id="saveConfigName" type="text" maxlength="200" autocomplete="off">
       <div class="save-config-error" id="saveConfigError" role="alert"></div>
     </div>
@@ -2569,9 +2498,16 @@ input[type="checkbox"]{
     </div>
   </div>
 </div>
+<script src="/assets/js/motion-viewer/meva-definition.js?v=20261101-shared-4"></script>
+<script src="/assets/js/motion-viewer/projection.js?v=20261101-shared-2"></script>
+<script src="/assets/js/motion-viewer/parts.js?v=20261101-shared-4"></script>
+<script src="/assets/js/motion-viewer/renderer.js?v=20261101-shared-4"></script>
+<script src="/assets/js/motion-viewer/data-adapter.js?v=20261101-shared-2"></script>
+<script src="./retarget-viewer.js?v=20261101-shared-2"></script>
 <script src="../assets/js/robot-viewer.js?v=post-viewer-2"></script>
 <link rel="stylesheet" href="../assets/css/video-export.css?v=1">
 <script src="../assets/js/video-export.js?v=1"></script>
+<script src="/assets/js/retarget-robot-catalog.js"></script>
 <script>
 (() => {
   const userMenuWrap = document.getElementById("userMenuWrap");
@@ -2591,6 +2527,8 @@ input[type="checkbox"]{
     .then(data=>{
       const user = data.user || {};
       const workspace = data.workspace || {};
+      const menuVersion = document.getElementById("userMenuVersion");
+      if(menuVersion) menuVersion.textContent = data.version || "—";
       if(userMenuTriggerName) userMenuTriggerName.textContent = user.display_name || "Zenosuke Miyamoto";
       if(userMenuName) userMenuName.textContent = user.display_name || "Zenosuke Miyamoto";
       if(userMenuRole) userMenuRole.textContent = user.role_label || "System Admin";
@@ -2685,6 +2623,17 @@ input[type="checkbox"]{
   const capsuleSummary = document.getElementById("capsuleSummary");
   const mainCapsuleSummary = document.getElementById("mainCapsuleSummary");
   const targetRobotSelect = document.getElementById("targetRobotSelect");
+  const targetRobotControl = document.getElementById("targetRobotControl");
+  const targetRobotFixedMessage = "TARGET ROBOTは確定済みです。変更するにはCAPSULEを複製してください。";
+  targetRobotControl.addEventListener("click", () => {
+    if(targetRobotControl.dataset.fixed === "true") alert(targetRobotFixedMessage);
+  });
+  targetRobotControl.addEventListener("keydown", event => {
+    if(event.target === targetRobotControl && (event.key === "Enter" || event.key === " ")){
+      event.preventDefault();
+      targetRobotControl.click();
+    }
+  });
   document.getElementById("videoExportBtn").addEventListener("click", () => {
     const activeStage = document.querySelector(".stage-tab.active")?.dataset?.tab || "mapping";
     const post = activeStage === "modify-z", main = activeStage === "primary";
@@ -2761,6 +2710,8 @@ input[type="checkbox"]{
   let sourceTotalFrames = null;
   let sourceMaxFrame = null;
   let sourceSamplingRateHz = null;
+  let capsuleOutputRate = null;
+  let capsuleOutputFrames = null;
   const temporalEnabled = document.getElementById("temporalEnabled");
   const temporalCost = document.getElementById("temporalCost");
   const jointLimitEnabled = document.getElementById("jointLimitEnabled");
@@ -2949,7 +2900,8 @@ input[type="checkbox"]{
     const summary = document.createElement("span");
     summary.textContent = `${CONFIG_SCOPE_LABELS[record.scope] || record.scope} · Robot ${robot} · v${record.version || 1} · ${record.created_by || "—"} · ${updated} · ${record.status || "active"}`;
     summary.title = record.config_id || "";
-    container.appendChild(summary);
+    // Provenance text is intentionally omitted; keep Publish/Archive actions.
+
     if(record.scope === "personal"){
       const publish = document.createElement("button");
       publish.className = "btn";
@@ -3605,7 +3557,20 @@ input[type="checkbox"]{
     }
   }
 
+  function applyErrorReference(stage, cfg){
+    document.getElementById(stage+"ErrorDistance").value = cfg?.error_reference?.distance_mm ?? 10;
+    document.getElementById(stage+"ErrorAngle").value = cfg?.error_reference?.angle_deg ?? 1;
+  }
+  function collectErrorReference(stage, cfg){
+    const distance = Number(document.getElementById(stage+"ErrorDistance").value);
+    const angle = Number(document.getElementById(stage+"ErrorAngle").value);
+    if(!Number.isFinite(distance)||distance<=0||!Number.isFinite(angle)||angle<=0){
+      throw new Error("Error Reference Values must be positive numbers.");
+    }
+    cfg.error_reference = {distance_mm:distance, angle_deg:angle};
+  }
   function applyConfig(cfg, {updateBaseline=false}={}){
+    applyErrorReference("primary", cfg);
     workingConfig = deepClone(cfg);
     if(primaryRunNote) primaryRunNote.value = String(cfg?.note || "");
     baselineByLink = mapByLink(cfg);
@@ -3670,8 +3635,8 @@ input[type="checkbox"]{
     if(primaryRobotFootGroundOffset) primaryRobotFootGroundOffset.value = Number(
       offsets.robot_m ?? ground.robot_foot_ground_height_m ?? 0.035
     );
-    if(samplingRate) samplingRate.value = Number(cfg.sampling?.rate_fps ?? 30);
-    if(samplingRateBottom) samplingRateBottom.value = Number(cfg.sampling?.rate_fps ?? 30);
+    if(samplingRate) samplingRate.value = Number(capsuleOutputRate ?? cfg.sampling?.rate_fps ?? 30);
+    if(samplingRateBottom) samplingRateBottom.value = Number(capsuleOutputRate ?? cfg.sampling?.rate_fps ?? 30);
 
     const solver = cfg.solver || {};
     const loadedMaxIterations = Number(
@@ -3752,6 +3717,7 @@ input[type="checkbox"]{
 
   function collectConfig(){
     const cfg = deepClone(workingConfig);
+    collectErrorReference("primary", cfg);
     cfg.note = String(primaryRunNote?.value || "").trim();
     const rawMappings = editableRows().map(mappingForRow).filter(Boolean);
     const seenLinks = new Set();
@@ -3871,7 +3837,7 @@ input[type="checkbox"]{
     delete cfg.ground_contact_estimation;
     const samplingValue=Number(samplingRate?.value??samplingRateBottom?.value??30);
     if(!Number.isFinite(samplingValue)||samplingValue<=0)throw new Error("Sampling Rate must be greater than zero.");
-    cfg.sampling={rate_fps:samplingValue};
+    cfg.sampling={rate_fps:capsuleOutputRate ?? samplingValue};
 
     // Main-stage parameters are intentionally not part of Setting/default config.
     delete cfg.main;
@@ -3947,6 +3913,11 @@ input[type="checkbox"]{
   }
 
 
+  for(const [stage, refresh] of [["primary",refreshChangedState],["main",refreshMainChangedState],["post",refreshPostChangedState]]){
+    for(const suffix of ["ErrorDistance","ErrorAngle"]){
+      document.getElementById(stage+suffix).addEventListener("input",refresh);
+    }
+  }
   resetBtn?.addEventListener("click", () => applyConfig(loadedConfig));
   function closeSaveConfigModal(){
     saveConfigModal?.classList.remove("open");
@@ -4185,6 +4156,11 @@ input[type="checkbox"]{
   }
 
   function syncTopToBottom(){
+    if(capsuleOutputRate){
+      if(samplingRate) samplingRate.value=capsuleOutputRate;
+      if(startFrame) startFrame.value=0;
+      if(endFrame) endFrame.value=capsuleOutputFrames-1;
+    }
     if(configNameBottom && configName) configNameBottom.value = configName.value;
     if(startFrameBottom && startFrame) startFrameBottom.value = startFrame.value;
     if(endFrameBottom && endFrame) endFrameBottom.value = endFrame.value;
@@ -4247,7 +4223,8 @@ input[type="checkbox"]{
     }
     if(!lockedControlStates) return;
     for(const [control, wasDisabled] of lockedControlStates){
-      if(control.isConnected) control.disabled = wasDisabled;
+        if(control.isConnected) control.disabled = wasDisabled ||
+          (control === targetRobotSelect && targetRobotControl.dataset.fixed === "true");
     }
     lockedControlStates = null;
     updateStageUi();
@@ -4332,7 +4309,7 @@ input[type="checkbox"]{
           || el.classList.contains("orientation-weight-input")
         )
       );
-      const editable = editableCommonIds.has(el.dataset.sourceId)
+      const editable = el.classList.contains("help-trigger") || editableCommonIds.has(el.dataset.sourceId)
         || isMappingOrientationControl
         || el.classList.contains("collision-pair-check")
         || Boolean(el.closest(".symmetric-setting"));
@@ -4450,6 +4427,7 @@ input[type="checkbox"]{
 
     mainInheritedSnapshot.innerHTML = "";
     for(const child of settingPanel.children){
+      if(child.classList.contains("error-reference-section")) continue;
       if(child.classList.contains("operation-panel")) continue;
       if(child.classList.contains("footer")) continue;
       const clone = child.cloneNode(true);
@@ -4583,6 +4561,7 @@ input[type="checkbox"]{
 
   function collectMainConfig(){
     const cfg = deepClone(mainWorkingConfig || {});
+    collectErrorReference("main", cfg);
     cfg.note = String(mainRunNote?.value || "").trim();
     cfg.name = selectedMainConfigDisplayName();
     cfg.config_name = cfg.name;
@@ -4749,6 +4728,7 @@ input[type="checkbox"]{
   }
 
   function applyMainConfig(cfg, {updateBaseline=false}={}){
+    applyErrorReference("main", cfg);
     mainWorkingConfig = deepClone(cfg || {});
     if(mainRunNote) mainRunNote.value = String(cfg?.note || "");
     const mainCfg = mainWorkingConfig.main || {};
@@ -4894,6 +4874,7 @@ input[type="checkbox"]{
 
     postInheritedSnapshot.innerHTML = "";
     for(const child of settingPanel.children){
+      if(child.classList.contains("error-reference-section")) continue;
       if(child.classList.contains("operation-panel")) continue;
       if(child.classList.contains("footer")) continue;
       const clone = child.cloneNode(true);
@@ -5025,6 +5006,7 @@ input[type="checkbox"]{
 
   function collectPostConfig(){
     const cfg = deepClone(postWorkingConfig || {});
+    collectErrorReference("post", cfg);
     cfg.note = String(postRunNote?.value || "").trim();
     cfg.name = String(postConfigName?.value || postWorkingConfig?.name || postWorkingConfig?.config_name || "Post Config");
     cfg.config_name = cfg.name;
@@ -5200,6 +5182,7 @@ input[type="checkbox"]{
   }
 
   function applyPostConfig(cfg, {updateBaseline=false}={}){
+    applyErrorReference("post", cfg);
     postWorkingConfig = deepClone(cfg || {});
     if(postRunNote) postRunNote.value = String(cfg?.note || "");
     const configNameValue = String(cfg?.name || cfg?.config_name || "Post Config");
@@ -5726,6 +5709,11 @@ input[type="checkbox"]{
 
       setupModelDrivenUi(data.robot_model || {});
 
+      capsuleOutputRate = data.timeline?.sampling_rate_hz ?? null;
+      capsuleOutputFrames = data.timeline?.frame_count ?? null;
+      for(const id of ['samplingRate','samplingRateBottom','startFrame','startFrameBottom','endFrame','endFrameBottom']){
+        const el=document.getElementById(id);if(el){el.readOnly=!!capsuleOutputRate;if(capsuleOutputRate)el.title='CAPSULEの同期出力条件です。変更する場合は複製してください。'}
+      }
       sourceTotalFrames = data.total_frames ?? null;
       sourceMaxFrame = data.max_frame ?? null;
       sourceSamplingRateHz = Number(
@@ -5789,7 +5777,7 @@ input[type="checkbox"]{
       }else if(!preserveWorkingConfig){
         if(startFrame) startFrame.value = 0;
         if(endFrame) endFrame.value = sourceMaxFrame ?? "";
-        if(samplingRate) samplingRate.value = 30;
+        if(samplingRate) samplingRate.value = capsuleOutputRate ?? 30;
         syncTopToBottom();
         refreshSourceSummary();
       }
@@ -5843,7 +5831,7 @@ input[type="checkbox"]{
         }else if(!preserveWorkingConfig){
           if(startFrame) startFrame.value = 0;
           if(endFrame) endFrame.value = sourceMaxFrame ?? "";
-          if(samplingRate) samplingRate.value = 30;
+          if(samplingRate) samplingRate.value = capsuleOutputRate ?? 30;
           syncTopToBottom();
           refreshSourceSummary();
         }
@@ -5973,8 +5961,8 @@ input[type="checkbox"]{
       }
 
       cfg.frame_range = cfg.frame_range || {};
-      cfg.frame_range.start = startValue;
-      cfg.frame_range.stop = endValue + 1;  // UI End Frame is inclusive.
+      cfg.frame_range.start = capsuleOutputFrames ? 0 : startValue;
+      cfg.frame_range.stop = capsuleOutputFrames ?? (endValue + 1);  // UI End Frame is inclusive.
       cfg.frame_range.step = 1;
 
       setRunBusy(true, source === "new" ? "Creating new run..." : `Overwriting ${source}...`);
@@ -6006,6 +5994,13 @@ input[type="checkbox"]{
       }
 
       activeRetargetJob = {jobId:data.job_id, stage:"primary", cancelRequested:false};
+      if(source === "new"){
+        const variant = cfg.robot?.variant || "g1_29dof";
+        renderTargetRobot(variant);
+        window.dispatchEvent(new CustomEvent("meva:delivery-context", {
+          detail: {id:capsuleId, target_robot:{variant}},
+        }));
+      }
       setCancelControls("primary", true, false);
 
       const job = await waitForRetargetJob(data.job_id, data);
@@ -6504,42 +6499,25 @@ input[type="checkbox"]{
       targetRobotSelect.value = value;
     }
   }
+  function renderTargetRobot(fixedVariant){
+    targetRobotControl.dataset.fixed = String(Boolean(fixedVariant));
+    if(fixedVariant){
+      targetRobotControl.title = targetRobotFixedMessage;
+      targetRobotControl.setAttribute("role", "button");
+      targetRobotControl.setAttribute("aria-label", targetRobotFixedMessage);
+      targetRobotControl.tabIndex = 0;
+    }
+    return MevaRobotCatalog.render(targetRobotSelect, robotCatalog, fixedVariant);
+  }
+
   async function loadRobotCatalog(){
-    const response = await fetch("/api/retarget/robots", {cache:"no-store"});
-    const data = await response.json();
-    if(!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
-    robotCatalog = data;
+    robotCatalog = await MevaRobotCatalog.load();
     if(!targetRobotSelect) return;
-    targetRobotSelect.innerHTML = "";
-    for(const robot of (data.robots || []).filter(item => item.enabled !== false)){
-      const variants = (robot.variants || []).filter(item => item.enabled !== false);
-      if(!variants.length) continue;
-      const group = document.createElement("optgroup");
-      group.label = robot.manufacturer_name || robot.manufacturer_id;
-      for(const variant of variants){
-        const option = document.createElement("option");
-        option.value = robotSelectionValue(robot.manufacturer_id,robot.robot_id,variant.id);
-        option.textContent = `${robot.robot_name} / ${variant.short_name || variant.name || variant.id}`;
-        option.dataset.manufacturerId = robot.manufacturer_id;
-        option.dataset.manufacturerName = robot.manufacturer_name || robot.manufacturer_id;
-        option.dataset.robotId = robot.robot_id;
-        option.dataset.robotName = robot.robot_name || robot.robot_id;
-        option.dataset.variantId = variant.id;
-        option.dataset.variantName = variant.name || variant.id;
-        option.dataset.variantShortName = variant.short_name || variant.name || variant.id;
-        group.appendChild(option);
-      }
-      targetRobotSelect.appendChild(group);
-    }
-    if(!targetRobotSelect.options.length){
-      const option = document.createElement("option");
-      option.textContent = "No enabled Robot Variant";
-      option.value = "";
-      targetRobotSelect.appendChild(option);
-      targetRobotSelect.disabled = true;
-      return;
-    }
-    targetRobotSelect.disabled = false;
+    const response = await fetch("/api/sources/capsules/" + encodeURIComponent(capsuleId));
+    if(!response.ok) throw new Error("Target Robotを確認できませんでした。");
+    const fixed = (await response.json()).target_robot;
+    if(!renderTargetRobot(fixed?.variant)) return;
+    if(fixed) return;
     const robot = workingConfig?.robot || {};
     selectRegisteredRobot({
       manufacturer_id: robot.manufacturer || "unitree",
@@ -6547,6 +6525,7 @@ input[type="checkbox"]{
       variant: {id: robot.variant || "g1_29dof"},
     });
   }
+
   function robotDisplayName(robot,registration){
     if(registration?.robot_name){
       const variant = registration.variant || {};
@@ -6918,529 +6897,9 @@ input[type="checkbox"]{
     return Math.max(0, Math.min(h.frame_count - 1, i));
   }
 
-  function quatRotateWxyz(qx,qy,qz,q){
-    const w=q[0], x=q[1], y=q[2], z=q[3];
-    const vx=qx, vy=qy, vz=qz;
-    const tx=2*(y*vz-z*vy), ty=2*(z*vx-x*vz), tz=2*(x*vy-y*vx);
-    return [
-      vx + w*tx + (y*tz-z*ty),
-      vy + w*ty + (z*tx-x*tz),
-      vz + w*tz + (x*ty-y*tx)
-    ];
-  }
-
-  // MEVA stick figure uses anatomical joint centers from viewer.bin v3.
-  // Segment origins are deliberately NOT connected as bones because, e.g.,
-  // RightLowerLeg_g is not the knee and RightFoot_g is not the ankle.
-  const MEVA_SKELETON_EDGES = [
-    [["segment","Pelvis"],["joint","LeftHip"]],
-    [["segment","Pelvis"],["joint","RightHip"]],
-    [["segment","Pelvis"],["joint","LumbosacralJoint"]],
-    [["joint","LumbosacralJoint"],["joint","ThoracolumbarJoint"]],
-    [["joint","ThoracolumbarJoint"],["joint","Neck"]],
-    [["joint","Neck"],["segment","Head"]],
-
-    [["joint","Neck"],["joint","LeftSCJoint"]],
-    [["joint","LeftSCJoint"],["joint","LeftShoulder"]],
-    [["joint","LeftShoulder"],["joint","LeftElbow"]],
-    [["joint","LeftElbow"],["joint","LeftWrist"]],
-
-    [["joint","Neck"],["joint","RightSCJoint"]],
-    [["joint","RightSCJoint"],["joint","RightShoulder"]],
-    [["joint","RightShoulder"],["joint","RightElbow"]],
-    [["joint","RightElbow"],["joint","RightWrist"]],
-
-    [["joint","LeftHip"],["joint","LeftKnee"]],
-    [["joint","LeftKnee"],["joint","LeftAnkle"]],
-    [["joint","RightHip"],["joint","RightKnee"]],
-    [["joint","RightKnee"],["joint","RightAnkle"]]
-  ];
-
-  function makeProjector(bin,frameIndex,kind,w,h){
-    const names=kind==="retarget"?bin.header.link_names:bin.header.segment_names;
-    const arr=kind==="retarget"?bin.arrays.link_pos:bin.arrays.segment_pos;
-    const quat=kind==="retarget"?bin.arrays.link_quat:bin.arrays.segment_quat;
-    const count=names.length;
-    const mode=rvViewMode?.value || "follow_front";
-    const idx=new Map(names.map((n,i)=>[n,i]));
-
-    const pelvisName=kind==="retarget"?"pelvis":"Pelvis";
-    const pi=idx.get(pelvisName) ?? 0;
-    const pb=(frameIndex*count+pi)*3;
-    const pelvis=[arr[pb],arr[pb+1],arr[pb+2]];
-    const qb=(frameIndex*count+pi)*4;
-    const pq=quat ? [quat[qb],quat[qb+1],quat[qb+2],quat[qb+3]] : [1,0,0,0];
-
-    function rawPoint(j,fi=frameIndex){
-      const b=(fi*count+j)*3;return [arr[b],arr[b+1],arr[b+2]];
-    }
-    function dot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
-    function norm(v){ const n=Math.hypot(v[0],v[1],v[2])||1; return [v[0]/n,v[1]/n,v[2]/n]; }
-    function cross(a,b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
-
-    // Pelvis-local views use heading only (yaw-like alignment), not full pitch/roll,
-    // so sagittal/frontal/transverse remain intuitive body planes.
-    const up=[0,0,1];
-    let forward=quatRotateWxyz(1,0,0,pq);
-    forward=[forward[0],forward[1],0];
-    if(Math.hypot(forward[0],forward[1])<1e-8) forward=[1,0,0];
-    forward=norm(forward);
-    let left=cross(up,forward);
-    left=norm(left);
-
-    function pelvisCoords(p){
-      const d=[p[0]-pelvis[0],p[1]-pelvis[1],p[2]-pelvis[2]];
-      return [dot(d,forward), dot(d,left), dot(d,up)];
-    }
-    function pelvisVector(v){
-      return [dot(v,forward), dot(v,left), dot(v,up)];
-    }
-    function coords(p){
-      if(mode==="pelvis_sagittal"||mode==="pelvis_frontal"||mode==="pelvis_transverse"){
-        const pc=pelvisCoords(p);
-        if(mode==="pelvis_sagittal") return [pc[0],pc[2]];
-        if(mode==="pelvis_frontal") return [pc[1],pc[2]];
-        return [pc[0],pc[1]];
-      }
-      if(mode==="world_xy") return [p[0],p[1]];
-      return [p[0],p[2]];
-    }
-
-    let pts=[];
-    const jointArr = kind==="meva" ? bin.arrays.joint_pos : null;
-    const jointCount = kind==="meva" ? (bin.header.joint_names||[]).length : 0;
-    function rawJointPoint(j,fi=frameIndex){
-      const b=(fi*jointCount+j)*3;return [jointArr[b],jointArr[b+1],jointArr[b+2]];
-    }
-    if(mode==="world_xy"){
-      const stride=Math.max(1,Math.floor(bin.header.frame_count/500));
-      for(let fi=0;fi<bin.header.frame_count;fi+=stride){
-        for(let j=0;j<count;j++) pts.push(coords(rawPoint(j,fi)));
-        if(jointArr) for(let j=0;j<jointCount;j++) pts.push(coords(rawJointPoint(j,fi)));
-      }
-    }else{
-      for(let j=0;j<count;j++) pts.push(coords(rawPoint(j)));
-      if(jointArr) for(let j=0;j<jointCount;j++) pts.push(coords(rawJointPoint(j)));
-    }
-    let minU=Math.min(...pts.map(p=>p[0])),maxU=Math.max(...pts.map(p=>p[0]));
-    let minV=Math.min(...pts.map(p=>p[1])),maxV=Math.max(...pts.map(p=>p[1]));
-    let du=Math.max(maxU-minU,.4),dv=Math.max(maxV-minV,.7);
-    const s=Math.min((w*.78)/du,(h*.76)/dv);
-    const cu=(minU+maxU)/2,cv=(minV+maxV)/2;
-    const cx=w*.5,cy=h*.52;
-    function projectWorld(p){
-      const uv=coords(p);
-      return [cx+(uv[0]-cu)*s,cy-(uv[1]-cv)*s];
-    }
-    function projectVector(v){
-      let vv=v;
-      if(mode==="pelvis_sagittal"||mode==="pelvis_frontal"||mode==="pelvis_transverse") vv=pelvisVector(v);
-      if(mode==="pelvis_sagittal") return [vv[0]*s,-vv[2]*s];
-      if(mode==="pelvis_frontal") return [vv[1]*s,-vv[2]*s];
-      if(mode==="pelvis_transverse") return [vv[0]*s,-vv[1]*s];
-      if(mode==="world_xy") return [vv[0]*s,-vv[1]*s];
-      return [vv[0]*s,-vv[2]*s];
-    }
-    return {projectWorld,projectVector,rawPoint,idx,names,count,pelvis,mode,s};
-  }
-
-  function colorWithAlpha(hex,alpha){
-    const n=parseInt(hex.slice(1),16);
-    return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${alpha})`;
-  }
-
-  function drawFootPlate(ctx,origin,q,projectVector,scale,color){
-    const ex=projectVector(quatRotateWxyz(1,0,0,q));
-    const ez=projectVector(quatRotateWxyz(0,0,1,q));
-    const ey=projectVector(quatRotateWxyz(0,1,0,q));
-    // Segment origin sits slightly heelward, like the G1 foot cue.
-    const rear=.030, front=.105, half=.045;
-    const p1=[origin[0]-ex[0]*rear-ez[0]*half,origin[1]-ex[1]*rear-ez[1]*half];
-    const p2=[origin[0]+ex[0]*front-ez[0]*half,origin[1]+ex[1]*front-ez[1]*half];
-    const p3=[origin[0]+ex[0]*front+ez[0]*half,origin[1]+ex[1]*front+ez[1]*half];
-    const p4=[origin[0]-ex[0]*rear+ez[0]*half,origin[1]-ex[1]*rear+ez[1]*half];
-    ctx.fillStyle=colorWithAlpha(color,.18);ctx.strokeStyle=color;ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.moveTo(...p1);ctx.lineTo(...p2);ctx.lineTo(...p3);ctx.lineTo(...p4);ctx.closePath();ctx.fill();ctx.stroke();
-    const n=ey;const nl=.055;
-    ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...origin);ctx.lineTo(origin[0]+n[0]*nl,origin[1]+n[1]*nl);ctx.stroke();
-  }
-
-  function drawHandTriangle(ctx,origin,q,projectVector,isLeft,color){
-    // MEVA Hand local frame: wrist -> fingers = -Y.
-    // In the source CSV, the radial (thumb) side is +X for BOTH hands; the
-    // left/right mirroring is carried by the segment orientation itself.
-    const finger3=quatRotateWxyz(0,-1,0,q);
-    const thumb3=quatRotateWxyz(1,0,0,q);
-
-    const finger=projectVector(finger3);
-    const thumb=projectVector(thumb3);
-    const L=.115,W=.065;
-
-    const thumbCorner=[
-      origin[0]+finger[0]*L*.88+thumb[0]*W,
-      origin[1]+finger[1]*L*.88+thumb[1]*W
-    ];
-    const otherCorner=[
-      origin[0]+finger[0]*L*.88-thumb[0]*W,
-      origin[1]+finger[1]*L*.88-thumb[1]*W
-    ];
-
-    ctx.fillStyle=colorWithAlpha(color,.18);
-    ctx.strokeStyle=color;
-    ctx.lineWidth=1.5;
-    ctx.beginPath();
-    ctx.moveTo(...origin);
-    ctx.lineTo(...thumbCorner);
-    ctx.lineTo(...otherCorner);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle=color;
-    ctx.lineWidth=3;
-    ctx.lineCap="round";
-    ctx.beginPath();
-    ctx.moveTo(...thumbCorner);
-    ctx.lineTo(
-      thumbCorner[0]+thumb[0]*.045,
-      thumbCorner[1]+thumb[1]*.045
-    );
-    ctx.stroke();
-  }
-
-
-  function drawG1Foot(ctx,origin,q,projectVector,color){
-    // G1 sole plane is local X-Y; local +Z is the sole-up normal.
-    const ex=projectVector(quatRotateWxyz(1,0,0,q));
-    const ey=projectVector(quatRotateWxyz(0,1,0,q));
-    const front=.105, rear=.025, half=.045;
-    const p1=[origin[0]-ex[0]*rear-ey[0]*half, origin[1]-ex[1]*rear-ey[1]*half];
-    const p2=[origin[0]+ex[0]*front-ey[0]*half, origin[1]+ex[1]*front-ey[1]*half];
-    const p3=[origin[0]+ex[0]*front+ey[0]*half, origin[1]+ex[1]*front+ey[1]*half];
-    const p4=[origin[0]-ex[0]*rear+ey[0]*half, origin[1]-ex[1]*rear+ey[1]*half];
-    ctx.fillStyle=colorWithAlpha(color,.14);
-    ctx.strokeStyle=color;
-    ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(...p1);ctx.lineTo(...p2);ctx.lineTo(...p3);ctx.lineTo(...p4);ctx.closePath();
-    ctx.fill();ctx.stroke();
-  }
-
-  function convexHull2D(points){
-    if(points.length<=2)return points;
-    const sorted=[...points].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-    const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
-    const lower=[];
-    for(const point of sorted){
-      while(lower.length>=2&&cross(lower.at(-2),lower.at(-1),point)<=0)lower.pop();
-      lower.push(point);
-    }
-    const upper=[];
-    for(const point of [...sorted].reverse()){
-      while(upper.length>=2&&cross(upper.at(-2),upper.at(-1),point)<=0)upper.pop();
-      upper.push(point);
-    }
-    lower.pop();upper.pop();
-    return lower.concat(upper);
-  }
-
-  function drawRobotFootSupport(ctx,bin,frameIndex,projectWorld,color,sideFilter=null){
-    const positions=bin.arrays.foot_support_point_pos;
-    const metadata=bin.header.foot_support_points;
-    if(!positions||!Array.isArray(metadata)||metadata.length<2)return false;
-    const pointCount=metadata.length;
-    let drew=false;
-    for(const side of ["left","right"]){
-      if(sideFilter && !sideFilter.has(side))continue;
-      const indices=[];
-      metadata.forEach((point,index)=>{
-        if(String(point.side||"").toLowerCase()===side)indices.push(index);
-      });
-      if(indices.length<2)continue;
-      const projected=indices.map(index=>{
-        const offset=(frameIndex*pointCount+index)*3;
-        return projectWorld([
-          positions[offset],positions[offset+1],positions[offset+2]
-        ]);
-      });
-      const hull=convexHull2D(projected);
-      if(hull.length<2)continue;
-      ctx.fillStyle=colorWithAlpha(color,.14);
-      ctx.strokeStyle=color;
-      ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(...hull[0]);
-      for(const point of hull.slice(1))ctx.lineTo(...point);
-      if(hull.length>=3){ctx.closePath();ctx.fill()}
-      ctx.stroke();
-      drew=true;
-    }
-    return drew;
-  }
-
-  function drawManifestRobotParts(ctx,bin,frameIndex,projectWorld,projectVector,idx,count,color){
-    const skeleton=bin.header.robot_skeleton;
-    const positions=bin.arrays.link_pos;
-    const quaternions=bin.arrays.link_quat;
-    if(!skeleton||!Array.isArray(skeleton.parts)||!positions||!quaternions)return false;
-
-    function bodyPose(name){
-      const bodyIndex=idx.get(String(name));
-      if(bodyIndex==null)return null;
-      const pb=(frameIndex*count+bodyIndex)*3;
-      const qb=(frameIndex*count+bodyIndex)*4;
-      return {
-        origin:[positions[pb],positions[pb+1],positions[pb+2]],
-        quat:[quaternions[qb],quaternions[qb+1],quaternions[qb+2],quaternions[qb+3]]
-      };
-    }
-    function localWorld(pose,local=[0,0,0]){
-      const rotated=quatRotateWxyz(Number(local[0]),Number(local[1]),Number(local[2]),pose.quat);
-      return [pose.origin[0]+rotated[0],pose.origin[1]+rotated[1],pose.origin[2]+rotated[2]];
-    }
-    function polygon(points,alpha=.14){
-      if(points.length<3)return;
-      ctx.fillStyle=colorWithAlpha(color,alpha);ctx.strokeStyle=color;ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(...points[0]);
-      for(const point of points.slice(1))ctx.lineTo(...point);
-      ctx.closePath();ctx.fill();ctx.stroke();
-    }
-
-    const supportSides=new Set();
-    for(const part of skeleton.parts){
-      if(part.pattern==="support"){
-        supportSides.add(String(part.side||"").toLowerCase());
-        continue;
-      }
-      if(part.pattern==="surface"){
-        const points=[];
-        for(const anchor of part.anchors||[]){
-          const pose=bodyPose(anchor.body);if(!pose)continue;
-          points.push(projectWorld(localWorld(pose,anchor.local_position||[0,0,0])));
-        }
-        polygon(points,.12);
-        continue;
-      }
-      if(part.pattern==="segment"){
-        const points=[];
-        for(const anchor of part.anchors||[]){
-          const anchorPose=bodyPose(anchor.body);if(!anchorPose)continue;
-          points.push(projectWorld(localWorld(anchorPose,anchor.local_position||[0,0,0])));
-        }
-        if(points.length>=2){
-          ctx.strokeStyle=color;ctx.lineWidth=5;ctx.lineCap="round";
-          ctx.beginPath();ctx.moveTo(...points[0]);
-          for(const point of points.slice(1))ctx.lineTo(...point);
-          ctx.stroke();
-        }
-        continue;
-      }
-      const pose=bodyPose(part.body);if(!pose)continue;
-      if(part.pattern==="semantic_axis"){
-        const start=projectWorld(localWorld(pose,part.local_start||[0,0,0]));
-        const direction=part.direction_local||[0,0,0];
-        const length=Number(part.length_m)||0;
-        const end=projectWorld(localWorld(pose,[
-          Number(direction[0])*length,
-          Number(direction[1])*length,
-          Number(direction[2])*length
-        ]));
-        ctx.strokeStyle=color;ctx.lineWidth=5;ctx.lineCap="round";
-        ctx.beginPath();ctx.moveTo(...start);ctx.lineTo(...end);ctx.stroke();
-        continue;
-      }
-      if(part.pattern==="triangle"){
-        polygon((part.local_points||[]).map(point=>projectWorld(localWorld(pose,point))),.15);
-        continue;
-      }
-      if(part.pattern==="circle"){
-        const centerWorld=localWorld(pose,part.local_center||[0,0,0]);
-        const center=projectWorld(centerWorld);
-        const radius=Number(part.radius_m)||.05;
-        const basisLengths=[[1,0,0],[0,1,0],[0,0,1]].map(axis=>{
-          const projected=projectVector(quatRotateWxyz(...axis,pose.quat));
-          return Math.hypot(projected[0],projected[1])*radius;
-        }).sort((a,b)=>b-a);
-        const screenRadius=Math.max(3,(basisLengths[0]+basisLengths[1])*.5);
-        if(part.connect_to_body){
-          const origin=projectWorld(pose.origin);
-          ctx.strokeStyle=color;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(...origin);ctx.lineTo(...center);ctx.stroke();
-        }
-        ctx.fillStyle=colorWithAlpha(color,.12);ctx.strokeStyle=color;ctx.lineWidth=2;
-        ctx.beginPath();ctx.arc(center[0],center[1],screenRadius,0,Math.PI*2);ctx.fill();ctx.stroke();
-        const direction=projectVector(quatRotateWxyz(...part.direction_local,pose.quat));
-        const length=Math.hypot(direction[0],direction[1])||1;
-        ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(...center);
-        ctx.lineTo(center[0]+direction[0]/length*screenRadius,center[1]+direction[1]/length*screenRadius);ctx.stroke();
-      }
-    }
-    if(supportSides.size){
-      drawRobotFootSupport(ctx,bin,frameIndex,projectWorld,color,supportSides);
-    }
-    return true;
-  }
-
-  function drawG1Hand(ctx,origin,q,projectVector,isLeft,color){
-    // G1 wrist local +X is longitudinal.  The terminal semantic mapping used
-    // by Primary maps MEVA Hand local +X (radial/thumb side) to G1 local +Z
-    // for BOTH hands.  Do not mirror this again here.
-    const finger3=quatRotateWxyz(1,0,0,q);
-    const thumb3=quatRotateWxyz(0,0,1,q);
-    const finger=projectVector(finger3);
-    const thumb=projectVector(thumb3);
-    const L=.095,W=.045;
-
-    const thumbCorner=[
-      origin[0]+finger[0]*L+thumb[0]*W,
-      origin[1]+finger[1]*L+thumb[1]*W
-    ];
-    const otherCorner=[
-      origin[0]+finger[0]*L-thumb[0]*W,
-      origin[1]+finger[1]*L-thumb[1]*W
-    ];
-
-    ctx.fillStyle=colorWithAlpha(color,.14);
-    ctx.strokeStyle=color;
-    ctx.lineWidth=2;
-    ctx.beginPath();
-    ctx.moveTo(...origin);
-    ctx.lineTo(...thumbCorner);
-    ctx.lineTo(...otherCorner);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    const thumbBase=thumbCorner;
-    const thumbDir=thumb.map(v=>v*.045);
-
-    ctx.lineWidth=3;
-    ctx.lineCap="round";
-    ctx.beginPath();
-    ctx.moveTo(...thumbBase);
-    ctx.lineTo(
-      thumbBase[0]+thumbDir[0],
-      thumbBase[1]+thumbDir[1]
-    );
-    ctx.stroke();
-  }
-
-  function drawMevaJointSkeleton(ctx,bin,frameIndex,projectWorld,segmentIdx,rawSegmentPoint,color){
-    const jointArr=bin.arrays.joint_pos;
-    const jointNames=bin.header.joint_names||[];
-    if(!jointArr || !jointNames.length) return false;
-    const jointIdx=new Map(jointNames.map((n,i)=>[n,i]));
-    const jointCount=jointNames.length;
-    function jointPoint(name){
-      const j=jointIdx.get(name);
-      if(j==null) return null;
-      const b=(frameIndex*jointCount+j)*3;
-      return [jointArr[b],jointArr[b+1],jointArr[b+2]];
-    }
-    function endpoint(spec){
-      const [kind,name]=spec;
-      if(kind==="joint") return jointPoint(name);
-      const j=segmentIdx.get(name);
-      return j==null ? null : rawSegmentPoint(j);
-    }
-
-    ctx.strokeStyle=color;
-    ctx.lineWidth=6;
-    ctx.lineCap="round";
-    for(const [aSpec,bSpec] of MEVA_SKELETON_EDGES){
-      const aw=endpoint(aSpec), bw=endpoint(bSpec);
-      if(!aw || !bw) continue;
-      const a=projectWorld(aw), b=projectWorld(bw);
-      ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
-    }
-
-    // Joint centers are small and distinct from segment-origin dots.
-    ctx.fillStyle=color;
-    for(let j=0;j<jointCount;j++){
-      const b=(frameIndex*jointCount+j)*3;
-      const p=projectWorld([jointArr[b],jointArr[b+1],jointArr[b+2]]);
-      ctx.beginPath();ctx.arc(p[0],p[1],2.4,0,Math.PI*2);ctx.fill();
-    }
-    return true;
-  }
-
+  const {quatRotateWxyz}=window.MevaMotionProjection;
   function drawPointsSkeleton(canvas,bin,frameIndex,kind,color){
-    const {ctx,w,h,dpr}=resizeCanvas(canvas);
-    ctx.clearRect(0,0,w,h);ctx.fillStyle="#f8fbfb";ctx.fillRect(0,0,w,h);
-    const arr=kind==="retarget"?bin.arrays.link_pos:bin.arrays.segment_pos;
-    const quat=kind==="retarget"?bin.arrays.link_quat:bin.arrays.segment_quat;
-    if(!arr)return;
-    const pr=makeProjector(bin,frameIndex,kind,w,h);
-    const {projectWorld,projectVector,rawPoint,idx,names,count,mode}=pr;
-
-    // World XY mode gets a fixed grid so translation can be perceived.
-    if(mode==="world_xy"){
-      ctx.strokeStyle="#e5eded";ctx.lineWidth=1;
-      for(let x=0;x<w;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}
-      for(let y=0;y<h;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
-    }
-
-    const P=j=>projectWorld(rawPoint(j));
-
-    if(kind==="retarget"){
-      if(bin.arrays.body_parent_index){
-        const parents=bin.arrays.body_parent_index;
-        const hiddenEdges=new Set(bin.header.robot_skeleton?.hide_parent_edges||[]);
-        ctx.strokeStyle=color;ctx.lineWidth=5;ctx.lineCap="round";
-        for(let j=0;j<count;j++){const pj=parents[j];if(pj<0||pj>=count||hiddenEdges.has(names[j]))continue;const a=P(pj),b=P(j);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
-      }else{
-        ctx.fillStyle=color;
-        for(let j=0;j<count;j++){const p=P(j);ctx.beginPath();ctx.arc(p[0],p[1],3.2,0,Math.PI*2);ctx.fill()}
-      }
-
-      const drewManifestParts=drawManifestRobotParts(
-        ctx,bin,frameIndex,projectWorld,projectVector,idx,count,color
-      );
-      const drewFootSupport=drewManifestParts ? true : drawRobotFootSupport(
-        ctx,bin,frameIndex,projectWorld,color
-      );
-      if(quat){
-        // Existing BINs do not contain manifest-derived support points. Keep
-        // only their historical G1 cue as a backward-compatible fallback.
-        if(!drewFootSupport){
-          for(const name of ["left_ankle_roll_link","right_ankle_roll_link"]){
-            const j=idx.get(name); if(j==null) continue;
-            const qb=(frameIndex*count+j)*4;
-            drawG1Foot(ctx,P(j),[quat[qb],quat[qb+1],quat[qb+2],quat[qb+3]],projectVector,color);
-          }
-        }
-        if(!drewManifestParts){
-          for(const [name,isLeft] of [["left_wrist_yaw_link",true],["right_wrist_yaw_link",false]]){
-            const j=idx.get(name); if(j==null) continue;
-            const qb=(frameIndex*count+j)*4;
-            drawG1Hand(ctx,P(j),[quat[qb],quat[qb+1],quat[qb+2],quat[qb+3]],projectVector,isLeft,color);
-          }
-        }
-      }
-      return;
-    }
-
-    // MEVA skeleton is drawn from anatomical joint centers in viewer.bin v3.
-    // This removes the old duplicate LowerLeg lines and avoids treating
-    // segment origins as if they were joint centers.
-    const hasJointSkeleton=drawMevaJointSkeleton(
-      ctx,bin,frameIndex,projectWorld,idx,rawPoint,color
-    );
-    if(!hasJointSkeleton){
-      ctx.fillStyle=color;ctx.font="12px Segoe UI";
-      ctx.fillText("MEVA joint skeleton unavailable: regenerate MEVA viewer.bin",18,24);
-    }
-
-    ctx.fillStyle=color;
-    for(let j=0;j<count;j++){const p=P(j);ctx.beginPath();ctx.arc(p[0],p[1],3,0,Math.PI*2);ctx.fill()}
-
-    if(quat){
-      for(const seg of ["LeftFoot","RightFoot"]){
-        const j=idx.get(seg);if(j==null)continue;const qb=(frameIndex*count+j)*4;
-        drawFootPlate(ctx,P(j),[quat[qb],quat[qb+1],quat[qb+2],quat[qb+3]],projectVector,Math.min(w,h),color);
-      }
-      for(const seg of ["LeftHand","RightHand"]){
-        const j=idx.get(seg);if(j==null)continue;const qb=(frameIndex*count+j)*4;
-        drawHandTriangle(ctx,P(j),[quat[qb],quat[qb+1],quat[qb+2],quat[qb+3]],projectVector,seg==="LeftHand",color);
-      }
-    }
+    window.RetargetViewer.draw(canvas,bin,frameIndex,kind,color,rvViewMode?.value);
   }
 
   function currentSourceFrame(){
@@ -8844,4 +8303,4 @@ input[type="checkbox"]{
 </script>
 
 </body>
-</html>
+<script src="/assets/js/i18n.js?v=20261101-help-2"></script><script src="/assets/js/app-header.js"></script><script src="/assets/js/menu-i18n.js?v=20261101-help-2"></script><script src="/assets/js/help.js?v=20261101-help-1"></script></html>

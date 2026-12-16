@@ -21,6 +21,8 @@ except ImportError:
     from robot_model_info import geoms_are_directly_adjacent
 
 
+from server.retarget.error_reference import reference_values, normalized_tasks
+
 DEFAULT_ACCELERATION_WEIGHT_AT_2X_LIMIT = 0.1
 
 
@@ -68,6 +70,8 @@ class SolverSettings:
     temporal_regularization_enabled: bool
     temporal_regularization_cost: float | np.ndarray
     iteration_diagnostics: bool = False
+    error_reference_distance_mm: float = 10.0
+    error_reference_angle_deg: float = 1.0
 
 
 @dataclass
@@ -105,6 +109,7 @@ def build_solver_settings(
     iteration_diagnostics: bool = False,
 ) -> SolverSettings:
     """Translate common config keys to identical Primary/Main semantics."""
+    distance_mm, angle_deg = reference_values(cfg)
     solver_cfg = dict(cfg["solver"])
     temporal_cfg = dict(cfg.get("temporal_regularization", {}))
     temporal_cost = float(temporal_cfg.get("cost", 0.0))
@@ -141,6 +146,8 @@ def build_solver_settings(
         ),
     )
     return SolverSettings(
+        error_reference_distance_mm=distance_mm,
+        error_reference_angle_deg=angle_deg,
         solver_name=str(solver_cfg["name"]),
         dt_s=float(solver_cfg["dt_s"]),
         global_damping=float(solver_cfg["global_damping"]),
@@ -450,6 +457,8 @@ def collision_penalty_and_derivative(
 
 class SelfCollisionDampingTask(mink.Task):
     """Robot-independent soft self-collision penalty task."""
+
+    error_kind = "distance"
 
     def __init__(
         self,
@@ -846,6 +855,7 @@ def solve_ik_sequence(
                 result=current_result(), output_index=output_index,
                 source_frame=source_frame,
             ) from exc
+        normalization_cache = {}
         solve_tasks_base = list(prepared.tasks)
         frame_active_collision_indices = (
             set(range(len(collision_candidate_pairs)))
@@ -936,6 +946,10 @@ def solve_ik_sequence(
                 and frame_acceleration_task.update_from_configuration(conf)
             ):
                 solve_tasks.append(frame_acceleration_task)
+            solve_tasks = normalized_tasks(
+                solve_tasks, model, solver_settings.error_reference_distance_mm,
+                solver_settings.error_reference_angle_deg, normalization_cache,
+            )
             try:
                 velocity = mink.solve_ik(
                     conf,

@@ -2,26 +2,26 @@
 from __future__ import annotations
 
 import subprocess
-import sys
 import tempfile
 import threading
 from pathlib import Path
 
 from server.robot_registry import RobotVariant
+from server.managed_process import python_module_command
 
 
 def launch_robot_viewer(record: RobotVariant, motion: Path) -> int:
     resolved_motion = motion.resolve()
     if not resolved_motion.is_file():
         raise FileNotFoundError(f"Viewer motion not found: {resolved_motion}")
-    command = [
-        sys.executable, "-m", "server.retarget.tools.view_robot",
+    command = python_module_command(
+        "server.retarget.tools.view_robot",
         str(resolved_motion),
         "--manufacturer", record.manufacturer_id,
         "--robot", record.robot_id,
         "--variant", record.variant_id,
         "--maximized",
-    ]
+    )
     # A file avoids filling a pipe during a long interactive session.
     output = tempfile.TemporaryFile()
     try:

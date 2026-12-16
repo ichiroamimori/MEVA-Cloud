@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import struct
@@ -534,15 +535,41 @@ def generate_meva_viewer_bin(
     config: dict[str, Any],
     user_id: str = "local_user",
 ) -> Path:
-    meva_dir = (
-        repo_root / "workspace" / "users" / user_id
-        / "capsules" / capsule_id / "meva"
-    )
-    out_path = meva_dir / f"{capsule_id}_meva_viewer.bin"
+    if not is_valid_capsule_id(capsule_id) or user_id != "local_user":
+        raise ValueError("Invalid Capsule identity")
+    from server.retarget_config_store import workspace_root
+    capsule = workspace_root() / "users" / user_id / "capsules" / capsule_id
+    metadata_path = capsule / "metadata.json"
+    source = dict(config["source"])
+    if source.get('capsule_grid'):
+        from server.capsule_data import effective_meva
+        effective_cap, authoritative = effective_meva(capsule)
+        if not authoritative.get('capsule_grid'):raise ValueError('Capsule synchronization is unavailable')
+        csv_path = (effective_cap/authoritative['file']).resolve()
+        source.update(authoritative)
+    elif metadata_path.is_file():
+        from server.capsule_data import owner
+        source_cap = owner(capsule)
+        authoritative = json.loads(metadata_path.read_text(encoding="utf-8")).get("meva_source") or {}
+        if authoritative.get("file"):
+            csv_path = (source_cap / authoritative["file"].replace("\\", "/")).resolve()
+            csv_path.relative_to(source_cap)
+            source.update(authoritative)
+        else:
+            csv_path = (repo_root / source.get("original_file", source["file"])).resolve()
+    else:
+        csv_path = (repo_root / source.get("original_file", source["file"])).resolve()
+    config = {**config, "source": source}
+    out_path = capsule / "retarget" / f"{csv_path.stem}.bin"
+    fingerprint = {
+        "csv_sha256": hashlib.sha256(csv_path.read_bytes()).hexdigest(),
+        "sampling_rate_hz": float(source.get("sampling_rate_hz", 100)),
+        "header_row_1based": int(source.get("header_row_1based", 1)),
+    }
     if _is_current(out_path, "meva"):
-        return out_path
-
-    csv_path = (repo_root / config["source"]["file"]).resolve()
+        cached = _read_header(out_path) or {}
+        if cached.get("capsule_id") == capsule_id and cached.get("source_fingerprint") == fingerprint:
+            return out_path
     header, rows = _read_csv_header_and_rows(
         csv_path,
         int(config["source"].get("header_row_1based", 1)),
@@ -611,6 +638,7 @@ def generate_meva_viewer_bin(
         {
             "kind": "meva",
             "capsule_id": capsule_id,
+            "source_fingerprint": fingerprint,
             "fps": float(config["source"].get("sampling_rate_hz", 100)),
             "source_frame_start": 0,
             "source_frame_stop": n,

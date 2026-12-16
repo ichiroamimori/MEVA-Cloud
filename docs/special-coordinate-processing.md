@@ -138,6 +138,13 @@ MainとPostでは元になる位置の生成方法が異なる。PostはMain結�
 Post ConfigのGCP設定を適用する。Primaryのroot高さ補正やMainのscale変換は再実行しない。
 足のWorld XY滑り防止は、この前処理の役割ではない。
 
+### Main画面の設定と実装の対応（2026-11-01確認）
+
+| 設定 | 現行のMain実行経路 |
+|---|---|
+| Foot-to-ground offset | Primary/Manifest由来の参照値を前処理へ渡す |
+| GCP Average / Min / Max / Power | 中央移動平均→正規化・clip→べき乗を実施 |
+
 ### Relative Contact前処理
 
 各frameの元Main FKから2点間の距離とfull correctionを計算する。

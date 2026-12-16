@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Export | MEVA Cloud</title>
+  <link rel="stylesheet" href="/assets/css/capsule-workspace.css">
+  <link rel="stylesheet" href="/assets/css/app-header.css">
+  <link rel="stylesheet" href="/assets/css/capsule-context.css">
+  <link rel="stylesheet" href="/assets/css/buttons.css">
+  <link rel="stylesheet" href="/assets/css/capsule-delivery.css">
+  <script src="/assets/js/app-components.js"></script>
+  <script src="/assets/js/capsule-context.js"></script>
+</head>
+<body>
+<meva-header page="Export"></meva-header>
+<main class="shell">
+  <meva-capsule-context capsule-link></meva-capsule-context>
+  <section class="summary delivery-summary" aria-label="Capsuleとロボットの設定">
+    <div><span class="label">TARGET ROBOT</span><span class="value" id="target-robot">—</span></div>
+    <div><span class="label">STATUS</span><span class="value" id="capsule-status">—</span></div>
+    <div><span class="label">SAMPLING RATE</span><span class="value" id="capsule-rate">—</span></div>
+    <div><span class="label">RANGE</span><span class="value" id="capsule-range">—</span></div>
+    <div><span class="label">FRAMES</span><span class="value" id="capsule-frames">—</span></div>
+  </section>
+  <section class="delivery-export" aria-labelledby="export-heading">
+    <h2 id="export-heading">出力ファイル</h2>
+    <ul class="delivery-asset-list" id="export-assets">
+      <li id="motion-output" hidden><strong data-i18n="media.robot_motion">Robot Motion</strong><div><select id="motion-result" aria-label="書き出すリターゲット結果" disabled></select><div id="motion-name" class="delivery-hint"></div></div><span class="delivery-format">PKL</span></li>
+    </ul>
+    <div class="delivery-export-actions">
+      <span id="export-status" class="delivery-hint" role="status"></span>
+      <button type="button" id="export-button" class="btn primary" disabled>EXPORT</button>
+    </div>
+  </section>
+</main>
+<script src="/assets/js/i18n.js?v=20261118-media-2"></script>
+<script src="/assets/js/app-header.js"></script>
+<script src="/assets/js/menu-i18n.js?v=20261101-help-2"></script>
+<script src="export.js?v=20261118-media-2"></script>
+</body>
+</html>

@@ -962,3 +962,8 @@ IK結果は有限値・残差・制限・timelineを測り、目標の厳密一�
 対象を前処理/Common IK/後処理のどこか明示する。設計変更を同時に記録し、Bの実装状況表、
 影響する現行契約、Iの検証計画を更新する。計画を実装済みに書き換えるのは実行経路と検証が揃ってから。
 この手順のために今回AGENTS.mdを編集したり、別の重複仕様書を作ったりはしない。
+
+
+### Error reference values (2026-11-04)
+
+Post uses the Common IK error normalization described in [IK Target Interface](ik-target-interface.md#error-reference-normalization-implemented-2026-11-04). Each Post Config stores its own distance_mm/angle_deg, defaulting to 10 mm/1 deg when absent. Relative-contact and Ground Contact targets are unchanged.

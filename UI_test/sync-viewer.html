@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEVA Cloud — Sync Viewer UI Study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f9;color:#19334b;font:15px system-ui,sans-serif}button,select,input{font:inherit}button,select{border:1px solid #c7d6e2;border-radius:8px;background:white;color:#19334b;padding:9px 13px;cursor:pointer}button:hover{background:#e9f1f6}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #29959c}button.active,.primary{background:#087e86;color:white;border-color:#087e86}button:disabled{opacity:.4;cursor:default}header{background:white;border-bottom:1px solid #d7e2eb;padding:20px 4%;display:flex;justify-content:space-between;align-items:center}header strong{font-size:25px}header span{font-size:12px;color:#53738d}main{max-width:1500px;margin:auto;padding:25px 32px}h1{font-size:27px;margin:8px 0}.eyebrow{font-size:12px;color:#688097;letter-spacing:.07em}.top{display:flex;justify-content:space-between;align-items:center;gap:16px}.badge{background:#fff3d9;color:#86631c;border:1px solid #ecd599;border-radius:20px;padding:7px 13px;font-size:12px}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:22px 0 14px;flex-wrap:wrap}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.muted{color:#668097;font-size:13px}.grid{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{background:white;border:1px solid #d4e1ea;border-radius:13px;overflow:hidden;min-width:0}.panelbar{padding:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.panelbar select{font-size:13px;padding:7px}.scene{position:relative;aspect-ratio:16/10;background:#172b38;overflow:hidden}.scene svg{width:100%;height:100%}.scene .tag{position:absolute;top:12px;left:12px;color:#e2edf4;background:#12232cbb;font-size:11px;padding:5px 9px;border-radius:5px}.scene .empty{height:100%;display:grid;place-content:center;text-align:center;color:#8194a1;background:#eaf0f4}.footer{display:flex;justify-content:space-between;padding:10px 13px;color:#658097;font-size:11px}.control{background:white;border:1px solid #d4e1ea;border-radius:13px;margin-top:18px;padding:20px}.timeline{width:100%;accent-color:#09838b;margin:18px 0 3px}.ticks{display:flex;justify-content:space-between;color:#71879a;font:11px monospace}.transport{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap;margin-top:18px}.counter{font:18px ui-monospace,monospace}.counter small{font:12px system-ui;color:#698296}.frameinput{width:80px;padding:8px;border:1px solid #c7d6e2;border-radius:7px}.notes{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:18px;font-size:12px;color:#647b8d;line-height:1.8}.notes strong{color:#345369}details{margin-top:18px;background:#fff;border:1px solid #d4e1ea;padding:15px;border-radius:10px;font-size:13px;line-height:1.8}summary{cursor:pointer;font-weight:bold}.hidden{display:none}@media(max-width:850px){main{padding:20px 15px}.grid,.grid.three{grid-template-columns:1fr}.notes{grid-template-columns:1fr}.top{align-items:flex-start}.scene{aspect-ratio:16/9}}
+
+/* Viewport-fit study */
+header{height:58px;padding:12px 28px;flex-shrink:0}header strong{font-size:21px}
+main{height:calc(100dvh - 58px);min-height:500px;max-width:1600px;padding:14px 24px 12px;display:flex;flex-direction:column;position:relative}
+.eyebrow{font-size:10px;line-height:14px;flex-shrink:0}
+.top{flex-shrink:0}.top h1{font-size:22px;margin:2px 0}.top .muted{font-size:12px}.badge{padding:5px 10px;font-size:11px}
+.toolbar{margin:12px 0 10px;flex-shrink:0;gap:8px}.toolbar button,.toolbar select{padding:6px 10px;font-size:13px}
+.toolbar .muted{font-size:12px}.toolbar .row:last-child>.muted:last-child{display:none}
+.grid{flex:1;min-height:0;gap:12px;grid-template-rows:minmax(0,1fr)}
+.grid.four{grid-template-rows:repeat(2,minmax(0,1fr))}
+.panel{display:flex;flex-direction:column;min-height:0}.panelbar{padding:7px 10px;flex-shrink:0;flex-wrap:nowrap}
+.panelbar select{padding:5px 8px;max-width:70%;font-size:12px}.panelbar .robot{max-width:30%}
+.scene{flex:1;min-height:0;aspect-ratio:auto}.scene svg{display:block}.scene .tag{top:8px;left:8px;font-size:10px;padding:3px 6px}
+.footer{padding:6px 10px;font-size:10px;gap:6px;flex-shrink:0}.footer>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.control{flex-shrink:0;margin-top:12px;padding:10px 16px}.control strong{font-size:13px}.control .muted{font-size:11px}
+.timeline{display:block;margin:9px 0 2px;height:16px}.ticks{font-size:10px}.transport{margin-top:8px;gap:8px}
+.transport button{padding:6px 10px;font-size:13px}.counter{font-size:16px}.frameinput{padding:5px;width:72px}
+.notes{display:none}details{flex-shrink:0;margin-top:7px;padding:0;border:none;background:transparent;font-size:11px;line-height:1.6;color:#647b8d}
+details[open]{position:absolute;bottom:12px;left:24px;right:24px;z-index:5;background:white;padding:14px 18px;border:1px solid #c7d6e2;border-radius:10px;box-shadow:0 5px 30px #19334b33;max-height:40%;overflow:auto}
+@media(max-width:850px){header{padding:10px 15px}main{padding:12px 15px;height:auto;min-height:calc(100dvh - 58px)}.grid,.grid.three{grid-template-columns:repeat(2,minmax(0,1fr));flex:none;grid-auto-rows:220px;grid-template-rows:none}.grid.four{grid-template-rows:repeat(2,220px)}.grid.three>.panel:last-child{grid-column:1 / -1}.top h1{font-size:19px}.top .muted{display:none}.badge{max-width:140px}.transport{justify-content:center}details[open]{left:15px;right:15px;max-height:60%}}
+@media(max-width:520px){.grid,.grid.three{grid-template-columns:1fr}.grid.four{grid-template-rows:none}.top{gap:8px}header span{font-size:10px}.toolbar{margin-top:10px}}
+
+.control.slim{display:flex;align-items:center;gap:14px;padding:9px 12px;min-height:58px}
+.slim #play{width:43px;height:38px;flex:0 0 43px;padding:0;background:white;color:#19334b;border-color:#c7d6e2;font-size:18px}
+.slim .timeline{flex:1;min-width:60px;margin:0;height:20px}
+.readout{display:flex;align-items:center;gap:6px;white-space:nowrap;font:14px ui-monospace,monospace;flex-shrink:0}
+.readout .frameinput{width:65px;padding:4px;border-color:transparent;background:#f2f6f9;font:inherit}
+.readout #time{font-weight:600}
+@media(max-width:650px){.control.slim{flex-wrap:wrap;gap:8px}.readout{width:100%;justify-content:flex-end;font-size:12px}.slim .timeline{min-width:120px}}
+
+/* Single-line Capsule context: reserve height for the media panels. */
+main{padding-top:4px}
+.contextbar{height:32px;min-height:32px;flex-shrink:0;display:flex;align-items:center;gap:18px;margin-bottom:5px;white-space:nowrap}
+.capsuleidentity{display:flex;align-items:baseline;gap:10px;min-width:0;flex:1}
+.capsuleidentity strong{font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.capsuleidentity span{font-size:10px;color:#698296;flex-shrink:0}
+.contextbar .row{flex-wrap:nowrap;gap:4px}
+.contextbar button,.contextbar select{height:25px;font-size:11px;line-height:15px;padding:3px 8px;border-radius:5px}
+.contextbar .fpscontrol{gap:5px;font-size:11px;color:#698296}
+@media(max-width:650px){.contextbar{gap:8px}.capsuleidentity span{display:none}.capsuleidentity strong{font-size:11px}.contextbar button,.contextbar select{padding:3px 5px;font-size:10px}.contextbar .fpscontrol{gap:2px}}
+
+/* Four-up uses a side control strip to preserve image height. */
+.scene{min-width:0}
+.grid.four .panel{flex-direction:row}
+.grid.four .panelbar{width:130px;flex:0 0 130px;min-width:0;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:10px 7px;gap:9px;border-right:1px solid #d4e1ea}
+.grid.four .panelbar select{width:100%;max-width:100%;min-width:0;font-size:11px;padding:6px 3px}
+.grid.four .scene{align-self:stretch}
+@media(max-width:850px){.grid.four .panelbar{width:110px;flex-basis:110px;padding:8px 4px}.grid.four .panelbar select{font-size:10px}}
+
+.panelbar{justify-content:flex-start;gap:6px}
+.panelbar select{max-width:100%;min-width:0}
+.panelbar .robot{max-width:100%}
+.panelbar .result{flex:1}
+.grid.four .panelbar{width:165px;flex-basis:165px}
+.grid.four .panelbar .result{flex:0 0 auto}
+@media(max-width:850px){.panelbar{flex-wrap:wrap}.grid.four .panelbar{width:145px;flex-basis:145px}}
+</style>
+<header><strong>MEVA Cloud</strong><span>SYNC VIEWER / UI MOCK · 実データ未接続</span></header>
+<main><div class="contextbar">
+<div class="capsuleidentity"><strong title="NEON + MEVA take5">NEON + MEVA take5</strong><span>2610230001</span></div>
+<div class="row" id="layouts" aria-label="レイアウト"><button data-count="2" class="active">2画面</button><button data-count="4">4分割</button></div>
+<div class="row fpscontrol"><span id="fps" title="モック用の仮メタデータ。実データは同期未適用です。"></span></div>
+</div>
+<div class="grid" id="grid"></div>
+<section class="control slim" aria-label="共通再生コントロール">
+<button id="play" class="primary" aria-label="再生" title="再生／一時停止（Space）">▶</button>
+<input id="timeline" class="timeline" aria-label="共通フレーム" type="range" min="0" max="599" value="0">
+<div class="readout"><span class="muted">Frame</span> <input id="frame" class="frameinput" aria-label="共通フレーム番号" type="number" min="0" max="599" value="0"><span id="total" class="muted">/ 599</span><span class="muted"> · </span><span id="time">00:00.000</span></div>
+</section>
+
+
+</main>
+<script>
+const grid=document.querySelector('#grid'),fpsEl=document.querySelector('#fps'),slider=document.querySelector('#timeline'),frameEl=document.querySelector('#frame');
+const viewerMetadata={mock:true,timeline:{sampling_rate_hz:30}};
+fpsEl.textContent=`${viewerMetadata.timeline.sampling_rate_hz} fps（仮）`;
+let kinds=['neon','retarget','video','meva'],robots=['g1','g1','g1','g1'],count=2,frame=0,playing=false,anchor=0,anchorFrame=0;
+const names={neon:'NEON＋視線',meva:'MEVAモーション',retarget:'リターゲティング',video:'外部ビデオ',empty:'表示なし'};
+function scene(kind){if(kind==='empty')return '<div class="empty"></div>';
+if(kind==='neon'||kind==='video')return `<svg viewBox="0 0 640 400" role="img" aria-label="${names[kind]}の模式図"><rect width="640" height="400" fill="#526975"/><path d="M0 0H640L460 245H180Z" fill="#80939a"/><path d="M0 400V0L180 245V400M640 400V0L460 245V400" fill="#657e86"/><path d="M180 245H460L640 400H0Z" fill="#334e5c"/><path d="M320 245V400M180 245L70 400M460 245L570 400M110 320H530" stroke="#87a0a5" fill="none" opacity=".4"/><rect x="240" y="100" width="160" height="120" rx="3" fill="#a8bab9"/><path d="M320 100V220M240 160H400" stroke="#718e95"/><rect x="360" y="263" width="115" height="13" fill="#bda98b"/><path d="M375 276V340M458 276V340" stroke="#bda98b" stroke-width="8"/>${kind==='neon'?'<circle class="gaze" cx="295" cy="170" r="15" fill="none" stroke="white" stroke-width="3"/>':'<path d="M205 305v-85m-28 40 28-22 28 22m-28 45-20 50m20-50 20 50" stroke="#cbdbe0" stroke-width="9" fill="none"/><circle cx="205" cy="201" r="14" fill="#cbdbe0"/>'}</svg><span class="tag">${kind==='neon'?'SCENE CAMERA · 視線は中空の白い○':'EXTERNAL CAMERA'} · 模式図</span>`;
+return `<svg viewBox="0 0 640 400" role="img" aria-label="モーションの模式図"><rect width="640" height="400" fill="#1b303f"/><path d="M0 340L320 230L640 340M0 380L320 270L640 380M100 400L320 310L540 400M320 230V400M160 285L160 400M480 285V400" stroke="#355364" fill="none"/><g class="body" transform="translate(320 192)"><g stroke="${kind==='meva'?'#69dad5':'#d4e5f0'}" stroke-width="${kind==='meva'?5:13}" stroke-linecap="round" fill="none"><path d="M0-46V40M-35-24H35M-35-24L-60 12L-80-10M35-24L60 12L80-10M0 40L-22 85L-30 135M0 40L22 85L30 135"/></g><circle cy="-65" r="18" fill="${kind==='meva'?'#69dad5':'#d4e5f0'}"/><g fill="#0e9299"><circle cy="40" r="7"/><circle cx="-35" cy="-24" r="7"/><circle cx="35" cy="-24" r="7"/></g></g></svg><span class="tag">${kind==='meva'?'MEVA SKELETON':'RETARGET / ROBOT'} · 模式図</span>`}
+
+const robotCatalog={"g1": {"name": "Unitree G1", "variant": "g1_29dof"}, "k1": {"name": "Booster K1", "variant": "k1_22dof"}};
+const resultCatalog={"2607010001": {"g1": [{"key": "2609050001/2609050001_primary.npz", "stage": "Primary", "id": "2609050001"}, {"key": "2609050002/2609050002_primary.npz", "stage": "Primary", "id": "2609050002"}, {"key": "2609050003/2609050003_primary.npz", "stage": "Primary", "id": "2609050003"}, {"key": "2609140001/2609140001_primary.npz", "stage": "Primary", "id": "2609140001"}, {"key": "2609140002/2609140002_primary.npz", "stage": "Primary", "id": "2609140002"}, {"key": "2609230001/2609230001_primary.npz", "stage": "Primary", "id": "2609230001"}, {"key": "2610020001/2610020001_primary.npz", "stage": "Primary", "id": "2610020001"}, {"key": "2610280001/2610280001_primary.npz", "stage": "Primary", "id": "2610280001"}, {"key": "2609050003/2609050003-01/2609050003-01_main.npz", "stage": "Main", "id": "2609050003-01"}, {"key": "2609230001/2609230001-01/2609230001-01_main.npz", "stage": "Main", "id": "2609230001-01"}], "k1": [{"key": "2609060001/2609060001_primary.npz", "stage": "Primary", "id": "2609060001"}, {"key": "2609140001/2609140001_primary.npz", "stage": "Primary", "id": "2609140001"}, {"key": "2609140002/2609140002_primary.npz", "stage": "Primary", "id": "2609140002"}, {"key": "2609150001/2609150001_primary.npz", "stage": "Primary", "id": "2609150001"}, {"key": "2609060001/2609060001-01/2609060001-01_main.npz", "stage": "Main", "id": "2609060001-01"}, {"key": "2609060001/2609060001-02/2609060001-02_main.npz", "stage": "Main", "id": "2609060001-02"}]}, "2610230001": {"g1": [], "k1": []}};
+const requestedCapsule=new URLSearchParams(location.search).get('capsule');
+const capsuleId=Object.hasOwn(resultCatalog,requestedCapsule)?requestedCapsule:'2610230001';
+const titles={'2610230001':'NEON + MEVA take5','2607010001':'阿波おどり－女踊り'};
+document.querySelector('.capsuleidentity strong').textContent=titles[capsuleId];
+document.querySelector('.capsuleidentity strong').title=titles[capsuleId];
+document.querySelector('.capsuleidentity span').textContent=capsuleId;
+let selectedResults=['','','',''];
+function panels(){
+ grid.className='grid'+(count===4?' four':'');grid.replaceChildren();
+ for(let i=0;i<count;i++){
+  const panel=document.createElement('section');panel.className='panel';
+  const bar=document.createElement('div');bar.className='panelbar';
+  const source=document.createElement('select');source.className='source';source.setAttribute('aria-label',`パネル${i+1}の表示対象`);
+  for(const [key,name] of Object.entries(names))source.add(new Option(name,key,false,key===kinds[i]));
+  source.onchange=()=>{kinds[i]=source.value;panels()};bar.append(source);
+  if(kinds[i]==='retarget'){
+   const robot=document.createElement('select');robot.className='robot';robot.setAttribute('aria-label',`パネル${i+1}のロボット`);
+   for(const [key,info] of Object.entries(robotCatalog))robot.add(new Option(info.name,key,false,key===robots[i]));
+   robot.onchange=()=>{robots[i]=robot.value;selectedResults[i]='';panels()};bar.append(robot);
+   const result=document.createElement('select');result.className='result';result.setAttribute('aria-label',`パネル${i+1}のリタゲ結果ID`);
+   const rows=resultCatalog[capsuleId][robots[i]];
+   if(!rows.length){result.add(new Option('結果なし',''));result.disabled=true;selectedResults[i]=''}
+   else{
+    if(!rows.some(r=>r.key===selectedResults[i]))selectedResults[i]=rows[0].key;
+    for(const stage of ['Primary','Main','Post']){
+     const matches=rows.filter(r=>r.stage===stage);if(!matches.length)continue;
+     const group=document.createElement('optgroup');group.label=stage;
+     for(const r of matches){const option=new Option(`${stage} · ${r.id}`,r.key,false,r.key===selectedResults[i]);option.title=r.key;group.append(option)}result.append(group);
+    }
+   }
+   result.onchange=()=>{selectedResults[i]=result.value};bar.append(result);
+  }
+  const view=document.createElement('div');view.className='scene';view.innerHTML=scene(kinds[i]);
+  panel.append(bar,view);grid.append(panel);
+ }
+ update();
+}
+function fps(){return viewerMetadata.timeline.sampling_rate_hz}function maximum(){return 20*fps()-1}function stamp(){let ms=Math.round(frame/fps()*1000);return '00:'+String(Math.floor(ms/1000)).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')}
+function update(){slider.max=frameEl.max=maximum();slider.value=frameEl.value=frame;document.querySelector('#total').textContent='/ '+maximum();document.querySelector('#time').textContent=stamp();document.querySelectorAll('.gaze').forEach(x=>{x.setAttribute('cx',295+45*Math.sin(frame/fps()));x.setAttribute('cy',170+20*Math.cos(frame/fps()))});document.querySelectorAll('.body').forEach(x=>x.setAttribute('transform',`translate(${320+12*Math.sin(frame/fps()*2)} 192)`));}
+function pause(){playing=false;document.querySelector('#play').textContent='▶';document.querySelector('#play').setAttribute('aria-label','再生')}function seek(n){pause();frame=Math.max(0,Math.min(maximum(),Math.round(n)||0));update()}
+function tick(now){if(!playing)return;frame=Math.min(maximum(),anchorFrame+Math.floor((now-anchor)*fps()/1000));update();if(frame===maximum())pause();else requestAnimationFrame(tick)}
+document.querySelector('#play').onclick=()=>{if(playing){pause();return}if(frame===maximum())frame=0;playing=true;anchor=performance.now();anchorFrame=frame;document.querySelector('#play').textContent='Ⅱ';document.querySelector('#play').setAttribute('aria-label','一時停止');requestAnimationFrame(tick)};
+slider.oninput=()=>seek(+slider.value);frameEl.onchange=()=>seek(+frameEl.value);document.querySelectorAll('[data-count]').forEach(b=>b.onclick=()=>{count=+b.dataset.count;document.querySelectorAll('[data-count]').forEach(x=>x.classList.toggle('active',x===b));panels()});document.addEventListener('keydown',e=>{
+const editing=['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)&&e.target!==slider;
+if(editing||e.target.isContentEditable||e.altKey||e.ctrlKey||e.metaKey)return;
+if(e.code==='Space'){if(e.target.tagName==='BUTTON')return;e.preventDefault();document.querySelector('#play').click()}
+if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();if(!playing)seek(frame+(e.code==='ArrowLeft'?-1:1))}
+});panels();
+</script></html>

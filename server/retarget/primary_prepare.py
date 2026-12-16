@@ -28,6 +28,7 @@ from server.retarget.mapping_tasks import (
     RelativeDirectionTask,
     normalize_vec,
     quat_rotate_vec,
+    qmul,
     required_quaternion_columns,
 )
 from server.retarget.primary_target import load_primary_target
@@ -214,6 +215,25 @@ def prepare_primary(
     resolved_mapping_targets = [
         mapping_tasks.resolve_targets(row) for row in rows
     ]
+    # Seed only the first Primary pose with the mapped root heading.
+    # A world-Z rotation preserves initial roll/pitch and all joint angles.
+    if resolved_mapping_targets and root_body in resolved_mapping_targets[0].quaternions_by_link:
+        root_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, root_body)
+        joint_id = int(model.body_jntadr[root_id])
+        if joint_id >= 0 and model.jnt_type[joint_id] == mujoco.mjtJoint.mjJNT_FREE:
+            desired = resolved_mapping_targets[0].quaternions_by_link[root_body]
+            current = conf.data.xquat[root_id]
+            desired_x = quat_rotate_vec(desired, [1.0, 0.0, 0.0])
+            current_x = quat_rotate_vec(current, [1.0, 0.0, 0.0])
+            yaw_delta = np.arctan2(desired_x[1], desired_x[0]) - np.arctan2(current_x[1], current_x[0])
+            q = conf.q.copy()
+            qadr = int(model.jnt_qposadr[joint_id]) + 3
+            q[qadr:qadr + 4] = qmul(
+                [np.cos(yaw_delta / 2.0), 0.0, 0.0, np.sin(yaw_delta / 2.0)],
+                q[qadr:qadr + 4],
+            )
+            conf.update(q)
+
     target_quaternions_by_link = {
         link: np.asarray([
             resolved.quaternions_by_link[link]

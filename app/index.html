@@ -152,16 +152,16 @@ h1{font-size:34px;margin:0 0 6px;letter-spacing:-.025em}
   .library-tabs{width:100%}.library-tab{flex:1}.library-spacer{display:none}
 }
 </style>
-</head>
+<link rel="stylesheet" href="/assets/css/app-header.css"><link rel="stylesheet" href="/assets/css/help.css?v=20261101-help-1"><link rel="stylesheet" href="/assets/css/buttons.css?v=20261101-common-2"></head>
 <body>
-<header><a class="brand" href="./"><span class="brand-mark"></span>MEVA Cloud</a><div class="user"><strong>Zenosuke Miyamoto</strong>System Admin</div></header>
+<script src="/assets/js/app-components.js"></script><meva-header page="My Capsules"></meva-header>
 <main class="shell">
   <div class="page-head">
     <div>
-      <h1>Capsules</h1>
-      <div class="lead">自分のデータとWorkspaceで共有されたデータを整理できます。</div>
+      <h1>My Capsules</h1>
+      
     </div>
-    <button class="btn primary" id="dataUploadBtn" type="button">DATA UPLOAD</button>
+    <div class="page-head-actions"><button class="btn" id="newFolderBtn" type="button">NEW FOLDER</button><button class="btn primary" id="dataUploadBtn" type="button">ADD CAPSULE</button></div>
   </div>
   <div class="library-bar">
     <div class="library-tabs" role="tablist" aria-label="Capsule data scope">
@@ -170,7 +170,6 @@ h1{font-size:34px;margin:0 0 6px;letter-spacing:-.025em}
     </div>
     <div class="workspace-context" id="workspaceContext" hidden></div>
     <div class="library-spacer"></div>
-    <button class="btn" id="newFolderBtn" type="button">NEW FOLDER</button>
   </div>
   <nav class="breadcrumbs" id="libraryBreadcrumbs" aria-label="Current folder"></nav>
   <div class="grid" id="capsuleGrid"><div class="empty-library">Loading...</div></div>
@@ -380,9 +379,10 @@ h1{font-size:34px;margin:0 0 6px;letter-spacing:-.025em}
     title.title = capsule.title;
     const meta = document.createElement("div");
     meta.className = "meta";
-    meta.textContent = capsule.note || capsule.description || "MEVA motion";
+    meta.textContent = capsule.note || capsule.description || "";
     meta.title = meta.textContent;
-    cardMain.append(kicker, title, meta);
+    cardMain.append(kicker, title);
+    if (meta.textContent) cardMain.append(meta);
     if (currentScope === "workspace") {
       const owner = document.createElement("div");
       owner.className = "meta";
@@ -390,20 +390,17 @@ h1{font-size:34px;margin:0 0 6px;letter-spacing:-.025em}
       cardMain.appendChild(owner);
     }
 
-    const actions = document.createElement("div");
-    actions.className = "card-actions";
-    actions.append(actionButton("Move", () => openMoveModal(capsule)));
-    if (currentScope === "personal") {
-      const shareButton = actionButton(
-        capsule.shared_to_workspace ? "Shared" : "Share",
-        () => shareCapsule(capsule, shareButton)
-      );
-      shareButton.disabled = Boolean(capsule.shared_to_workspace);
-      const deleteButton = actionButton("Delete Capsule", () => deleteCapsule(capsule, deleteButton), "btn danger");
-      actions.append(shareButton, actionButton("Edit Capsule", () => openEditModal(capsule)), deleteButton);
-    } else {
-      actions.append(actionButton("Unshare", () => unshareCapsule(capsule), "btn danger"));
-    }
+    const actions = document.createElement("div");actions.className="card-actions";
+    if(currentScope==="personal"){
+      actions.append(actionButton("Edit Capsule",()=>openEditModal(capsule)),actionButton("Add Data",()=>window.openSourceData(capsule)));
+      const menu=document.createElement("details");menu.style.cssText="position:absolute;right:16px;top:12px;z-index:2";
+      const summary=document.createElement("summary");summary.textContent="⋮";summary.style.cssText="cursor:pointer;font-size:24px;list-style:none";summary.setAttribute("aria-label","Capsule menu");
+      const items=document.createElement("div");items.className="capsule-card-menu";
+      const share=actionButton("Share",()=>shareCapsule(capsule,share));share.disabled=Boolean(capsule.shared_to_workspace);
+      const del=actionButton("Delete Capsule",()=>deleteCapsule(capsule,del),"btn danger");
+      items.append(actionButton("Edit Capsule",()=>openEditModal(capsule)),actionButton("Add Data",()=>window.openSourceData(capsule)),actionButton("Move",()=>openMoveModal(capsule)),share,del);
+      items.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{menu.open=false}));menu.append(summary,items);card.style.position="relative";card.append(menu);
+    }else{actions.append(actionButton("Move",()=>openMoveModal(capsule)),actionButton("Unshare",()=>unshareCapsule(capsule),"btn danger"))}
     card.append(cardMain, actions);
     return card;
   }
@@ -512,26 +509,9 @@ h1{font-size:34px;margin:0 0 6px;letter-spacing:-.025em}
   }
 
   function renderBreadcrumbs(items) {
-    breadcrumbs.replaceChildren();
-    items.forEach((item, index) => {
-      if (index) {
-        const separator = document.createElement("span");
-        separator.className = "breadcrumb-separator";
-        separator.textContent = "/";
-        breadcrumbs.appendChild(separator);
-      }
-      const button = document.createElement("button");
-      button.className = "breadcrumb";
-      button.type = "button";
-      button.textContent = item.display_name;
-      const isCurrent = index === items.length - 1;
-      if (isCurrent) button.setAttribute("aria-current", "page");
-      else button.addEventListener("click", () => {
-        currentFolders[currentScope] = item.folder_id;
-        loadCapsules();
-      });
-      breadcrumbs.appendChild(button);
-    });
+    if(items.length<=1){breadcrumbs.replaceChildren();breadcrumbs.hidden=true;return}
+    breadcrumbs.hidden=false;
+    MevaBreadcrumb.render(breadcrumbs,items.map((item,index)=>({label:item.display_name,onClick:index<items.length-1?()=>{currentFolders[currentScope]=item.folder_id;loadCapsules()}:null})));
   }
 
   function renderEmptyState() {
@@ -1003,5 +983,6 @@ h1{font-size:34px;margin:0 0 6px;letter-spacing:-.025em}
   loadCapsules().catch(showLibraryError);
 })();
 </script>
+<script src="assets/js/source-upload.js"></script>
 </body>
-</html>
+<script src="/assets/js/i18n.js?v=20261101-help-2"></script><script src="/assets/js/app-header.js"></script><script src="/assets/js/menu-i18n.js?v=20261101-help-2"></script><script src="/assets/js/help.js?v=20261101-help-1"></script></html>

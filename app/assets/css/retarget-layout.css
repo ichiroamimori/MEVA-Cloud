@@ -1,0 +1,43 @@
+/* Presentation only: preserve stage handlers and computation. */
+:root{--brand2:#244d78;--soft:#eef3f8;--ink:#17324d;--muted:#647a90;--line:#d5e0ea}
+.page-context{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.capsule-header-info{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;justify-content:flex-end;max-width:55%;font-size:12px;color:var(--muted)}.capsule-header-info #capsuleSummary{font-weight:700}.capsule-header-info #frameCount{font-size:11px}#tab-mapping>.summary{grid-template-columns:repeat(5,minmax(0,1fr))}.stage-bar>.btn{height:44px;min-width:138px;font-weight:850;font-size:14px;padding:0 16px}.btn{font-weight:850}.operation-left{align-items:flex-end;gap:12px}.operation-left>.btn{height:40px;min-width:118px;padding:0 12px}.operation-left>div{align-self:flex-end}.config-label-row{min-height:20px;margin-bottom:5px;display:flex;align-items:center}.config-label-row label,.frame-range-control label{font-size:11px;font-weight:800;letter-spacing:.05em;margin-bottom:5px}.config-label-row label{margin:0}.operation-panel input[type=number],.operation-panel .config-name,.operation-panel .retarget-now{height:40px}.operation-panel .retarget-now{font-size:16px}.config-metadata-row[hidden]{display:none!important}
+@media(max-width:1050px){#tab-mapping>.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.page-context{flex-wrap:wrap}.capsule-header-info{max-width:100%}}
+
+@media(max-width:1000px){.stage-bar{flex-wrap:wrap;gap:10px}.stage-bar .stage-tabs{flex:1 0 100%;width:100%}.stage-bar>.btn{min-width:120px;flex:1}.stage-bar #robotViewerStatus:empty{display:none}}
+
+.config-metadata-row:empty{display:none}.bottom-operation-panel input[type=number],.bottom-operation-panel .config-name,.bottom-operation-panel .retarget-now{height:40px}.bottom-operation-panel .operation-left>.btn{height:40px;min-width:118px;padding:0 12px}
+
+#tab-primary>.summary,#tab-modify-z>.summary{grid-template-columns:repeat(5,minmax(0,1fr))}.summary>.card[hidden]{display:none}@media(max-width:1050px){#tab-primary>.summary,#tab-modify-z>.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Control-row correction: stable widths, matching bottoms, no squeezed inputs. */
+.stage-bar>.btn{flex:0 0 146px;width:146px;min-width:146px;max-width:146px;height:44px;margin:0;padding:0 12px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center}
+.operation-panel,.bottom-operation-panel{align-items:flex-end;column-gap:20px;row-gap:16px}
+.operation-panel .operation-left,.bottom-operation-panel .operation-left{align-items:flex-end;gap:12px;flex:0 0 auto;flex-wrap:nowrap;min-width:0}
+.operation-left>div:first-child{min-width:0}
+.operation-panel .config-name,.bottom-operation-panel .config-name{width:190px!important;min-width:0!important;max-width:190px;height:40px}
+.operation-panel .operation-left>.btn,.bottom-operation-panel .operation-left>.btn{flex:0 0 118px;width:118px;min-width:118px;height:40px;padding:0 10px;white-space:nowrap;font-size:14px}
+.operation-panel .retarget-actions,.bottom-operation-panel .retarget-actions{align-items:flex-end;flex:0 0 auto;gap:12px;width:auto;margin-left:auto;flex-wrap:nowrap}
+.frame-range-control{flex:0 0 auto;gap:0;min-width:0}
+.config-label-row,.frame-range-control>label{height:20px;min-height:20px;line-height:20px;margin:0 0 5px;white-space:nowrap}
+.config-label-row label{margin:0;line-height:20px}
+.frame-range-control input{flex:none;width:88px!important;min-width:0;max-width:88px;height:40px;padding:0 9px;box-sizing:border-box}
+.sampling-value{display:flex;align-items:center;gap:6px;height:40px}
+.sampling-unit{font-size:11px;font-weight:800;color:var(--muted)}
+.operation-panel .retarget-now,.bottom-operation-panel .retarget-now{height:40px!important}
+.retarget-actions>.run-action-block{margin-left:0}
+@media(max-width:1100px){.operation-panel .operation-left,.bottom-operation-panel .operation-left{flex-wrap:wrap}.operation-panel .retarget-actions,.bottom-operation-panel .retarget-actions{flex-wrap:wrap;justify-content:flex-end}.stage-bar>.btn{flex:0 0 146px}}
+@media(max-width:620px){.stage-bar>.btn{flex:1 1 130px;min-width:130px;max-width:none;width:auto}.operation-panel .retarget-actions,.bottom-operation-panel .retarget-actions{justify-content:flex-start;width:100%}.operation-panel .operation-left,.bottom-operation-panel .operation-left{flex:1 1 100%}.operation-panel .config-name,.bottom-operation-panel .config-name{width:190px!important}}
+
+/* All three launchers use the VIEW DATA dimensions and typography. */
+.stage-bar>.stage-action{box-sizing:border-box;flex:0 0 146px;width:146px;min-width:146px;max-width:146px;height:44px;margin:0;padding:0 12px;border-width:1px;border-radius:9px;font-size:14px;font-weight:900;letter-spacing:.03em;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.operation-panel .operation-left>.btn,.bottom-operation-panel .operation-left>.btn{font-size:14px;font-weight:900;letter-spacing:.03em;line-height:1}
+.sampling-control>label{width:88px;align-self:flex-start;text-align:center}
+.sampling-value{align-items:flex-end}
+.sampling-unit{line-height:1;margin-bottom:0}
+@media(max-width:620px){.stage-bar>.stage-action{flex:0 0 146px;min-width:146px;max-width:146px;width:146px}}
+
+/* Compact top actions; 118px configuration buttons enlarged by exactly 10%. */
+.stage-bar{column-gap:10px}
+.viewer-launch-status{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin:0 0 10px}
+.viewer-launch-status:empty{display:none}
+.operation-panel .operation-left>.btn,.bottom-operation-panel .operation-left>.btn{flex-basis:129.8px;width:129.8px;min-width:129.8px}

@@ -1,0 +1,18 @@
+/* Shared context layout for Capsule, Synchronizing, Retargeting and Sync Viewer. */
+meva-capsule-context{display:block;flex:0 0 auto;margin:0 0 18px;font-family:Inter,"Segoe UI",Arial,sans-serif;color:#17324d}
+meva-capsule-context .capsule-context-top{display:flex;justify-content:space-between;align-items:center;gap:18px;min-height:21px;margin:0 0 12px}
+meva-capsule-context .common-breadcrumb{margin:0;font:700 14px/1.5 Inter,"Segoe UI",Arial,sans-serif;gap:8px}
+meva-capsule-context .capsule-context-meta{display:flex;align-items:baseline;justify-content:flex-end;gap:12px;flex-wrap:wrap;color:#71879b;font-size:12px;text-align:right}
+meva-capsule-context #capsuleSummary{font-weight:700}meva-capsule-context #frameCount{font-size:11px}
+meva-capsule-context .capsule-context-title{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:38px}
+meva-capsule-context .capsule-context-identity{display:flex;align-items:baseline;gap:12px;min-width:0}
+meva-capsule-context h1{margin:0;font:750 20px/1.4 Inter,"Segoe UI",Arial,sans-serif;overflow-wrap:anywhere}
+meva-capsule-context #capsuleId{font-size:12px;color:#71879b;white-space:nowrap}
+meva-capsule-context .capsule-context-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
+meva-capsule-context .capsule-context-actions .row{display:flex;gap:5px;flex-wrap:nowrap}
+meva-capsule-context .capsule-context-actions button{height:38px;min-height:38px;padding:0 13px;font:800 12px Inter,"Segoe UI",Arial,sans-serif;border-radius:8px;white-space:nowrap}
+meva-capsule-context[hide-title] .capsule-context-top{margin-bottom:0}
+@media(max-width:800px){meva-capsule-context .capsule-context-top{flex-wrap:wrap;gap:5px}meva-capsule-context .capsule-context-meta{text-align:left;justify-content:flex-start}meva-capsule-context .capsule-context-title{flex-wrap:wrap;gap:10px}meva-capsule-context .capsule-context-identity{flex-wrap:wrap;gap:5px 10px}meva-capsule-context .capsule-context-actions{margin-left:auto}meva-capsule-context .common-breadcrumb{font-size:13px}}
+
+body>main.capsule-context-page{max-width:none;margin:0;padding-top:16px;padding-left:32px;padding-right:32px}
+@media(max-width:750px){body>main.capsule-context-page{padding-top:16px;padding-left:16px;padding-right:16px}}

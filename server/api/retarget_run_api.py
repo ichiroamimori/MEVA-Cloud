@@ -5,7 +5,6 @@ import math
 import os
 import re
 import shutil
-import sys
 import threading
 import time
 import uuid
@@ -58,6 +57,7 @@ from server.managed_process import (
     ManagedProcessTimeout,
     optional_timeout_from_env,
     run_managed_process,
+    python_module_command,
 )
 from server.retarget_config_store import workspace_root
 from server.retarget.motion_io import load_motion, save_gmr_pickle
@@ -146,6 +146,7 @@ class RunRequest(BaseModel):
     iteration_diagnostics: bool = False
     note: str = Field(default="", max_length=2000)
     backend: Literal["local_python", "remote_python"] | None = None
+    calculation_fps: int | None = Field(default=None, strict=True, ge=1)
 
 class MainRunRequest(BaseModel):
     capsule_id: str
@@ -184,14 +185,27 @@ def get_compute_backend():
         "available_backends": ["local_python", "remote_python"],
     }
 
+
+def _require_fixed_robot(capsule_id: str, variant: str, user_id: str) -> None:
+    from server.capsule_data import require_target_robot
+    cap = workspace_root() / 'users' / user_id / 'capsules' / capsule_id
+    try:
+        require_target_robot(cap, variant)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 def _prepare_run(
     req: RunRequest, job_id: str,
 ) -> tuple[str, Path, list[str], Path, bool, Path | None]:
-    rdir = robot_dir(
-        req.capsule_id,
-        req.robot_variant,
-        req.user_id,
-    )
+    from server.capsule_data import bind_target_robot, inventory
+    rdir = robot_dir(req.capsule_id, req.robot_variant, req.user_id)
+    cap_path = workspace_root()/'users'/req.user_id/'capsules'/req.capsule_id
+    if cap_path.is_dir():
+        state = inventory(cap_path)
+        if not state['retarget_available']:
+            raise HTTPException(409, '先にCAPSULEの同期データを生成してください')
+        _require_fixed_robot(req.capsule_id, req.robot_variant, req.user_id)
     rdir.mkdir(parents=True, exist_ok=True)
 
     reservation: Path | None = None
@@ -228,6 +242,21 @@ def _prepare_run(
         )
         cfg["capsule_id"] = runtime_context["capsule_id"]
         cfg["source"] = deepcopy(runtime_context["source"])
+        if cfg['source'].get('capsule_grid'):
+            from server.capsule_data import require_run_rate
+            try:
+                if req.calculation_fps is None:
+                    require_run_rate(cap_path, cfg)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            cfg['frame_range'] = deepcopy(runtime_context['frame_range'])
+            cfg['sampling'] = deepcopy(runtime_context['sampling'])
+        if req.calculation_fps is not None:
+            cfg['sampling'] = {'rate_fps': req.calculation_fps}
+            cfg['source']['hold_last_sample'] = True
+            count = selected_frame_count(cfg)
+            if count is not None and count > 2_147_483_647:
+                raise HTTPException(400, 'Calculation frame count exceeds the supported frame index range')
         cfg["note"] = req.note.strip()
         _normalize_ground_contact_estimation(cfg)
         cfg.setdefault("output", {})
@@ -236,6 +265,12 @@ def _prepare_run(
         cfg["output"].pop("pkl_name", None)
         cfg["output"]["save_diagnostics_csv"] = bool(req.iteration_diagnostics)
         cfg["output"]["save_debug_artifacts"] = bool(req.iteration_diagnostics)
+
+        if req.source == "new" and cap_path.is_dir():
+            try:
+                bind_target_robot(cap_path, variant)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
 
         # Local and Remote Primary use the same self-contained MEVA BIN. The
         # compute boundary takes its Capsule identity and motion payload from
@@ -268,10 +303,7 @@ def _prepare_run(
         request_path = rdir / f".{run_id}.{job_id}.request-config.json"
         atomic_write_json(request_path, cfg)
 
-        cmd = [
-            sys.executable, "-u", "-m", "server.retarget.primary_retarget",
-            str(request_path),
-        ]
+        cmd = python_module_command("server.retarget.primary_retarget", str(request_path), flags=("-u",))
         if req.iteration_diagnostics:
             cmd.append("--iteration-diagnostics")
     except Exception:
@@ -723,6 +755,7 @@ def run_main_start(req: MainRunRequest):
         raise HTTPException(status_code=400, detail="Invalid run_id")
 
     rdir = robot_dir(req.capsule_id, req.robot_variant, req.user_id)
+    _require_fixed_robot(req.capsule_id, req.robot_variant, req.user_id)
     run = rdir / req.run_id
     if not run.is_dir():
         raise HTTPException(status_code=404, detail=f"Run not found: {req.run_id}")
@@ -878,10 +911,7 @@ def run_main_start(req: MainRunRequest):
         _cleanup_main_staging(staging_dir, main_id)
         release_id_reservation(reservation, job_id)
 
-    cmd = [
-        sys.executable, "-u", "-m", "server.retarget.main_retarget",
-        str(cfg_path),
-    ]
+    cmd = python_module_command("server.retarget.main_retarget", str(cfg_path), flags=("-u",))
 
     backend = configured_backend(req.backend)
     initial_total = expected_frames
@@ -1189,6 +1219,7 @@ def run_post_start(req: PostRunRequest):
     main_dir = resolve_main_result_dir(
         req.capsule_id, req.robot_variant, req.run_id, req.main_id, req.user_id
     )
+    _require_fixed_robot(req.capsule_id, req.robot_variant, req.user_id)
     main_motion = main_dir / f"{req.main_id}_main.npz"
     main_target = main_dir / f"{req.main_id}_main_target.npz"
     main_config = main_dir / f"{req.main_id}_main_config.json"
@@ -1249,10 +1280,10 @@ def run_post_start(req: PostRunRequest):
         _release_post_reservation(reservation, job_id)
 
     expected_frames = _main_primary_frame_count(main_motion)
-    cmd = [
-        sys.executable, "-u", "-m", "server.retarget.post_retarget",
-        str(post_config), str(main_motion), str(main_target), str(post_spec),
-    ]
+    cmd = python_module_command(
+        "server.retarget.post_retarget", str(post_config), str(main_motion), str(main_target), str(post_spec),
+        flags=("-u",),
+    )
     _register_job(job_id, {
         "job_id": job_id,
         "run_id": req.run_id,

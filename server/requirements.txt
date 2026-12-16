@@ -7,3 +7,15 @@ pydantic==2.13.4
 numpy==2.5.2
 mujoco==3.11.0
 mink @ git+https://github.com/kevinzakka/mink.git@e3316cd7d210d64443655da061e88e3f5863f035
+
+# Official NEON native recording reader
+pupil-labs-neon-recording==2.1.6
+av==19.0.2
+
+# Common-grid interpolation
+scipy==1.18.0
+
+# Automatic external-camera pose synchronization (validated in mp_test)
+mediapipe==1.2.0
+opencv-contrib-python==5.0.0.93
+pandas==3.1.0

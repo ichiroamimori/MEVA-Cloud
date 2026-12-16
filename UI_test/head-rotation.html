@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MEVA — Head rotation test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7fa;color:#18364f;font:16px system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:22px;margin:0 0 8px}p{color:#627b90;margin:0 0 16px}.stage{height:clamp(260px,53vh,540px);background:white;border:1px solid #d4e0eb;border-radius:16px;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:16px 0}button{font:inherit;color:inherit;background:white;border:1px solid #bdcfe0;border-radius:8px;padding:8px 14px;cursor:pointer}button:hover{background:#e7eef5}fieldset{border:1px solid #d4e0eb;border-radius:12px;background:white;padding:16px;display:grid;gap:12px}label.control{display:grid;grid-template-columns:100px 1fr 70px;gap:12px;align-items:center}output{font-variant-numeric:tabular-nums;text-align:right}input[type=range]{width:100%;accent-color:#315f8d}.detail{margin-top:12px;font-size:14px;line-height:1.6}#quat{font-family:monospace;overflow-wrap:anywhere}
+</style>
+<main>
+<h1>頭の向き — 首を支点に回転</h1>
+<p>ドラッグ：左右に首振り／上下にうなずき。首との接点を固定し、頭全体と球面上の顔マーカーを回転させます。</p>
+<div class="stage"><canvas id="head" aria-label="ドラッグで回転する頭"></canvas></div>
+<div class="tools"><button data-yaw="0">横向き</button><button data-yaw="90">正面方向</button><button data-yaw="180">反対の横向き</button><button data-yaw="-90">背面方向</button><button id="reset">RESET</button><label><input id="axis" type="checkbox"> 正面ベクトルの補助線</label></div>
+<fieldset><legend>Headの回転角</legend>
+<label class="control">首振り<input id="yaw" type="range" min="-180" max="180" value="25"><output id="yawValue"></output></label>
+<label class="control">うなずき<input id="pitch" type="range" min="-85" max="85" value="0"><output id="pitchValue"></output></label>
+<label class="control">首かしげ<input id="roll" type="range" min="-90" max="90" value="0"><output id="rollValue"></output></label>
+</fieldset>
+<div class="detail">本番Viewerと同じ頭描画部品を使用しています。正面では濃い緑の丸、横向きでは細い形となり、背面へ回ると球の裏に隠れます。輪郭の円の大きさは一定です。青い点が固定された首の支点です。純粋な首振りでは中心位置は変わらず、うなずき・首かしげで頭全体が動きます。<br>Quaternion (w, x, y, z): <span id="quat"></span></div>
+</main>
+<script src="../app/assets/js/motion-viewer/projection.js?v=20261101-shared-2"></script>
+<script src="../app/assets/js/motion-viewer/meva-definition.js?v=20261101-shared-4"></script>
+<script src="../app/assets/js/motion-viewer/parts.js?v=20261101-shared-4"></script>
+<script>
+(()=>{
+const canvas=document.getElementById('head'),ctx=canvas.getContext('2d');
+const controls=Object.fromEntries(['yaw','pitch','roll'].map(id=>[id,document.getElementById(id)]));
+const axis=document.getElementById('axis');
+const axisQuaternion=(a,degrees)=>{const t=degrees*Math.PI/360;return [Math.cos(t),...a.map(v=>v*Math.sin(t))]};
+const multiply=(a,b)=>[
+a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],
+a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],
+a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],
+a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];
+function draw(){
+ const bounds=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);
+ canvas.width=Math.round(bounds.width*dpr);canvas.height=Math.round(bounds.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ const w=bounds.width,h=bounds.height,scale=Math.min(w,h)*2.5;
+ ctx.clearRect(0,0,w,h);
+ const q=multiply(axisQuaternion([0,-1,0],+controls.yaw.value),multiply(axisQuaternion([0,0,1],+controls.pitch.value),axisQuaternion([1,0,0],+controls.roll.value)));
+ const pivot=[w/2,h*.65],radiusM=window.MevaMotionDefinition.head.radius_m;
+ const point=p=>[pivot[0]+p[0]*scale,pivot[1]-p[1]*scale];
+ const centerWorld=window.MevaMotionProjection.quatRotateWxyz(0,radiusM,0,q);
+ const center=point(centerWorld),radius=radiusM*scale;
+ ctx.strokeStyle='#adc0cc';ctx.lineWidth=4;ctx.beginPath();
+ ctx.moveTo(pivot[0],pivot[1]);ctx.lineTo(pivot[0],pivot[1]+h*.14);
+ ctx.moveTo(pivot[0]-h*.12,pivot[1]+h*.12);ctx.lineTo(pivot[0]+h*.12,pivot[1]+h*.12);ctx.stroke();
+ window.MevaMotionParts.drawHead(ctx,{origin:[0,0,0],quat:q},
+  {...window.MevaMotionDefinition.head,local_center:[0,radiusM,0]},point,p=>[p[0]*scale,-p[1]*scale],'#76a983');
+ if(axis.checked){
+  const f=window.MevaMotionProjection.quatRotateWxyz(.13,0,0,q),end=point(f.map((v,i)=>v+centerWorld[i]));
+  ctx.strokeStyle='#315f8d';ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(...center);ctx.lineTo(...end);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#315f8d';ctx.beginPath();ctx.arc(...end,4,0,Math.PI*2);ctx.fill();
+ }
+ ctx.fillStyle='#315f8d';ctx.beginPath();ctx.arc(...pivot,4,0,Math.PI*2);ctx.fill();
+ ctx.font='13px system-ui';ctx.fillText('首の支点',pivot[0]+10,pivot[1]+18);
+ for(const [id,input] of Object.entries(controls))document.getElementById(id+'Value').textContent=input.value+'°';
+ document.getElementById('quat').textContent=q.map(v=>v.toFixed(4)).join(', ');
+}
+for(const input of Object.values(controls))input.addEventListener('input',draw);
+axis.addEventListener('change',draw);
+document.querySelectorAll('[data-yaw]').forEach(button=>button.addEventListener('click',()=>{controls.yaw.value=button.dataset.yaw;controls.pitch.value=0;controls.roll.value=0;draw()}));
+document.getElementById('reset').addEventListener('click',()=>{controls.yaw.value=25;controls.pitch.value=0;controls.roll.value=0;draw()});
+let drag=null;
+canvas.addEventListener('pointerdown',event=>{drag={id:event.pointerId,x:event.clientX,y:event.clientY,yaw:+controls.yaw.value,pitch:+controls.pitch.value};canvas.setPointerCapture(event.pointerId)});
+canvas.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;controls.yaw.value=((drag.yaw+(event.clientX-drag.x)*.6+540)%360)-180;controls.pitch.value=Math.max(-85,Math.min(85,drag.pitch-(event.clientY-drag.y)*.5));draw()});
+canvas.addEventListener('pointerup',()=>{drag=null});canvas.addEventListener('lostpointercapture',()=>{drag=null});
+new ResizeObserver(draw).observe(canvas);draw();
+})();
+</script>
+</html>

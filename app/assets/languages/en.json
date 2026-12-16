@@ -1,0 +1,157 @@
+{
+  "menu": {
+    "compute": "Compute",
+    "local": "Your PC",
+    "remote": "Compute PC",
+    "language": "Language",
+    "languageError": "Unable to load this language. Your previous selection is retained."
+  },
+  "role": {
+    "admin": "Admin",
+    "user": "User",
+    "worker": "Worker",
+    "supervisor": "Supervisor",
+    "system_admin": "System Admin"
+  },
+  "common": {
+    "help": "Help",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "retarget": {
+    "foot_offset": {
+      "label": "Foot-to-ground offset",
+      "help": "A fixed vertical offset from the Foot segment origin to the floor, in metres. The MEVA value is stored in the Primary Target. The Robot value is taken from its approved manifest and is read-only. This is not automatic ground detection."
+    },
+    "self_collision": {
+      "label": "Self-collision avoidance",
+      "help": "Uses collision GEOM pairs and exclusions in the Robot model. Approach zone is the distance in metres where avoidance begins; costs and gains adjust its influence. Auto activates relevant pairs during solving. This soft avoidance can compete with other targets and does not guarantee collision-free motion."
+    },
+    "ik_convergence": {
+      "label": "IK convergence",
+      "help": "Stops when the largest change of any hinge joint angle per IK iteration stays at or below Stop Δjoint (degrees) for the specified consecutive iterations, or when Max iterations is reached. Small updates can also indicate a stalled solution; convergence does not guarantee a small target error. Floating-root motion is not included in this joint-angle test."
+    },
+    "temporal_regularization": {
+      "label": "Temporal regularization",
+      "help": "Weakly favours joint angles close to the previous output frame to reduce abrupt changes. The previous-frame target is kept fixed throughout the current frame iterations. A larger Cost λ increases this preference and may reduce agreement with the current pose target."
+    },
+    "pelvis_foot_direction": {
+      "label": "Pelvis → Foot direction",
+      "help": "Aligns the normalized Pelvis-to-Foot direction of the Robot with MEVA in the same frame. Left/Right cost set its influence and Task gain sets the correction fraction per iteration. Distance is not constrained. This is neither a centre-of-mass nor a balance constraint."
+    },
+    "joint_limit": {
+      "label": "Joint-limit avoidance",
+      "help": "Has no effect in the central safe range. Within the limit zone at either end, a posture cost pulls the joint toward the safe-range boundary, increasing from Base cost to Max cost. The hard limits from the Robot XML are enforced separately."
+    },
+    "joint_velocity": {
+      "label": "Joint velocity limit",
+      "help": "A hard bound relative to the previous output-frame joint angles. The displayed value is multiplied by π rad/s: 3 means 3π rad/s. The output-frame time interval converts this speed into the permitted angle change. Tighter limits may prevent matching rapid motion."
+    },
+    "joint_acceleration": {
+      "label": "Joint acceleration limit",
+      "help": "Sets a common soft acceleration limit for hinge joints in rad/s², using output-frame timing. Exceeding the limit adds a penalty rather than making the pose impossible. Per-joint overrides in older Configs remain effective when present."
+    },
+    "acceleration_weight": {
+      "label": "Acceleration weight at 2× limit",
+      "help": "The acceleration penalty weight is zero within the limit, rises linearly above it, and reaches this value at twice the limit. A larger value more strongly resists abrupt changes but can compete with pose matching."
+    },
+    "link_joint_mapping": {
+      "label": "Link / Joint Mapping",
+      "help": "A Link is a rigid body; a Joint connects bodies and provides motion. Assign MEVA segments to Link rows. Joint rows describe Robot structure and, where supported, analytic joint-target weights. They are not MEVA segment assignment slots."
+    },
+    "analytic_gain": {
+      "label": "Analytic task gain",
+      "help": "The correction fraction used per IK iteration for analytic joint-angle targets with nonzero Joint-row weights. The valid range is greater than 0 and at most 1. Smaller values approach the target more gradually; this does not increase the joint degrees of freedom."
+    },
+    "main_global_anchor": {
+      "label": "Global contact anchoring (Main)",
+      "help": "Postprocessing after Main IK. While the selected support foot remains in support, one selected sole point is anchored in World XY. Only root X/Y is translated; root height, orientation and joint angles are preserved. This is not another IK solve and does not lock all four sole points."
+    },
+    "post_global_anchor": {
+      "label": "Global contact anchoring (Post)",
+      "help": "Not currently implemented for Post. The Main anchoring explanation does not apply to Post, and enabling this setting must not be interpreted as applying an XY anchoring postprocess. Post Ground Contact position targets are a separate, implemented preprocessing step."
+    },
+    "relative_contact_weight": {
+      "label": "Relative contact position weight",
+      "help": "World X/Y/Z costs applied to the body-point targets generated from schema 2.0 post.json, based on the completed Main result. A zero axis cost leaves that axis unconstrained by this task. These are IK weights, not the event ratio, release distance or event-window settings in post.json."
+    },
+    "main_ground_contact": {
+      "label": "Ground Contact Setting (Main)",
+      "help": "Special coordinate preprocessing: the lowest of four sole points selects the CA/FF contact probability. After smoothing and normalization, its Z correction is shared by all four points. Foot Sole XYZ weights determine IK influence (default X/Y = 0, Z = 1). This produces targets; it does not itself guarantee the solved foot lies on the floor."
+    },
+    "post_ground_contact": {
+      "label": "Ground Contact Setting (Post)",
+      "help": "Generates sole position targets from completed Main FK using Post GCP settings, with the same lowest-point/shared-Z calculation as Main. Foot Sole XYZ weights control IK influence (default X/Y = 0, Z = 1). The Main motion supplies the initial pose, not an implicit position constraint."
+    },
+    "main_foot_offset": {
+      "label": "Foot-to-ground offset",
+      "help": "Reference values inherited from the Primary result and Robot manifest, in metres. They represent the vertical offset from the Foot segment origin to the floor; they are not contact probabilities. These Main fields are read-only and are used as inputs to preprocessing, not as editable IK weights."
+    },
+    "main_gcp": {
+      "label": "Ground contact probability",
+      "help": "Average time is the centred moving-average window in milliseconds (rounded to at least one output frame). After averaging, Min offset maps to 0 and Max offset maps to 1; values outside the range are clipped. The result is raised to Power number. A larger power reduces intermediate probabilities. Valid settings: 0 ≤ Min < Max ≤ 1, Power > 0."
+    }
+  },
+  "media": {
+    "egovision": "Ego View",
+    "wrist_view_right": "Right Wrist View",
+    "wrist_view_left": "Left Wrist View",
+    "external_camera": "External View",
+    "gaze": "Gaze",
+    "wrist_position_right": "Right Wrist Position",
+    "wrist_position_left": "Left Wrist Position",
+    "tactile": "Tactile",
+    "robot_motion": "Robot Motion",
+    "metadata": "Package Metadata",
+    "descriptions": {
+      "egovision": "Wearer-perspective video captured by Neon",
+      "wrist_view": "Video from a camera mounted on the wrist or UMI gripper",
+      "external_camera": "Video recorded with an external camera",
+      "gaze": "Eye gaze recorded by Neon and overlaid on Ego View",
+      "wrist_position": "3D wrist position",
+      "tactile": "Pressure recorded by tactile sensors"
+    }
+  },
+  "viewer": {
+    "dual": "Dual View",
+    "quad": "Quad View",
+    "neon": "NEON + Gaze",
+    "meva": "MEVA Motion",
+    "retarget": "Retargeting",
+    "external": "External Video",
+    "empty": "None",
+    "gaze": "Gaze",
+    "displayTarget": "Display source",
+    "robot": "Robot",
+    "resultId": "Retargeting result ID",
+    "noResults": "No results",
+    "createResults": "Create a retargeting result first.",
+    "outOfRange": "Outside the result range",
+    "externalSelect": "External video",
+    "unsynced": "Not synchronized · independent playback",
+    "noExternal": "No external video",
+    "loading": "Loading…",
+    "play": "Play",
+    "pause": "Pause",
+    "videoTimeout": "Video load timed out",
+    "videoError": "Unable to load video",
+    "seekTimeout": "Video seek timed out",
+    "notGenerated": "Not generated",
+    "generateFirst": "Generate synchronized data in Synchronizing.",
+    "motionError": "Unable to load MEVA display data",
+    "frameMismatch": "MEVA and timeline frame counts do not match",
+    "playbackControls": "Playback controls",
+    "playbackHint": "Play / pause (Space)",
+    "timeline": "Timeline",
+    "frameNumber": "Frame number"
+  },
+  "sync": {
+    "synchronized": "Synchronized",
+    "notSynchronized": "Not synchronized",
+    "waiting": "Waiting for the preceding pair",
+    "time_reference": {
+      "label": "Time reference",
+      "help": "The reference device on the left of the first pair defines the timeline for all devices. NEON uses UTC; MEVA uses elapsed time from its recording start. Run the pairs in order. Each later reference must already be synchronized to this timeline."
+    }
+  }
+}

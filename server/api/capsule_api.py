@@ -348,8 +348,9 @@ def capsule_summary(capsule_dir: Path) -> dict[str, Any]:
         "title": metadata.get("title") or capsule_dir.name,
         "note": metadata.get("note", ""),
         "created_at": metadata.get("created_at", ""),
-        "description": f"MEVAソースデータ: {source_name}" if source_name else "MEVAソースデータ",
-        "modalities": ["MEVA", *formats],
+        "description": f"MEVAソースデータ: {source_name}" if source_name else ("データ未登録" if metadata.get("preparation_status") == "empty" else "ソースデータ"),
+        "modalities": metadata.get("modalities", ["MEVA", *formats]),
+        "preparation_status": metadata.get("preparation_status", "legacy"),
     }
 
 
@@ -553,6 +554,13 @@ def update_capsule(capsule_id: str, payload: CapsuleUpdateRequest) -> dict[str, 
 def delete_capsule(capsule_id: str) -> dict[str, Any]:
     with UPLOAD_LOCK:
         path = capsule_dir(capsule_id)
+        from server.capsule_data import dependents
+        references = dependents(path)
+        if references:
+            raise HTTPException(409, "参照中の複製CAPSULEがあります: " + ", ".join(references))
+        from server.multimodal.jobs import ACTIVE
+        if capsule_id in ACTIVE:
+            raise HTTPException(409, "同期処理中のCAPSULEは削除できません")
         deleted = capsule_summary(path)
         shutil.rmtree(path)
         library = read_library()
