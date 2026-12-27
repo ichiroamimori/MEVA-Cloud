@@ -1,5 +1,12 @@
 # Service model foundation
 
+## Local startup
+
+To run both copies together, `start_meva_cloud.bat` selects ports by folder name.
+`MEVA_Cloud_Dev` uses HTTP 8001, worker setting 8011 and its own `.venv`.
+Other folders use HTTP 8000 and worker setting 8010 with their own `.venv`.
+Each copy keeps its own workspace. The launcher uses local Python for IK.
+
 This document records the compatibility boundary introduced before authentication,
 billing, and role-based authorization are implemented.
 
