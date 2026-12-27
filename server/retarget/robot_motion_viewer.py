@@ -96,9 +96,10 @@ class RobotViewerModel:
             manufacturer_id=manufacturer_id,
             robot_id=robot_id,
             root=repo,
+            validate_meva=False,
         )
         runtime_definition = load_robot_runtime_definition(
-            repo, record.runtime_robot(repo)
+            repo, record.runtime_robot(repo), validate_meva=False,
         )
         model = runtime_definition.model
         data = mujoco.MjData(model)

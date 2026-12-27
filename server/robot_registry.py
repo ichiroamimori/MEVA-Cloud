@@ -371,6 +371,7 @@ def _validate_manifest(
     *,
     manifest_path: Path,
     catalog_entry: dict[str, Any],
+    validate_meva: bool = True,
 ) -> list[dict[str, Any]]:
     manufacturer = manifest.get("manufacturer")
     robot = manifest.get("robot")
@@ -488,7 +489,7 @@ def _validate_manifest(
             variant.get("retarget_assets", {}),
             robot_directory=manifest_path.parent,
             identity=identity,
-        )
+        ) if validate_meva else deepcopy(variant.get("retarget_assets", {}))
         retargeting = variant.get("retargeting", {})
         if retargeting is not None and not isinstance(retargeting, dict):
             raise RobotRegistryError(
@@ -510,7 +511,14 @@ def _validate_manifest(
     return variants
 
 
-def load_registry(root: Path | None = None) -> list[RobotVariant]:
+def load_registry(
+    root: Path | None = None, *, validate_meva: bool = True,
+) -> list[RobotVariant]:
+    """Read the catalog; only model/viewer callers may defer MEVA assets.
+
+    Deferred metadata is preserved, not approved or repaired. Retarget callers
+    retain the strict default, including approved-asset reference validation.
+    """
     repository = (root or repository_root()).resolve()
     directory = robots_root(repository)
     catalog_path = directory / "robots.json"
@@ -546,7 +554,7 @@ def load_registry(root: Path | None = None) -> list[RobotVariant]:
         variants = _validate_manifest(
             manifest, manifest_path=manifest_path, catalog_entry={
                 "manufacturer_id": manufacturer_id, "robot_id": robot_id,
-            }
+            }, validate_meva=validate_meva,
         )
         for variant in variants:
             variant_id = str(variant["id"])
@@ -579,9 +587,11 @@ def resolve_variant(
     robot_id: str | None = None,
     root: Path | None = None,
     require_enabled: bool = True,
+    validate_meva: bool = True,
 ) -> RobotVariant:
     variant_id = _required_id(variant_id, "variant_id")
-    records = [item for item in load_registry(root) if item.variant_id == variant_id]
+    records = [item for item in load_registry(root, validate_meva=validate_meva)
+               if item.variant_id == variant_id]
     if manufacturer_id is not None:
         records = [item for item in records if item.manufacturer_id == manufacturer_id]
     if robot_id is not None:
@@ -598,8 +608,10 @@ def resolve_variant(
     return record
 
 
-def public_catalog(root: Path | None = None) -> dict[str, Any]:
-    records = load_registry(root)
+def public_catalog(
+    root: Path | None = None, *, validate_meva: bool = True,
+) -> dict[str, Any]:
+    records = load_registry(root, validate_meva=validate_meva)
     grouped: dict[tuple[str, str], dict[str, Any]] = {}
     for item in records:
         key = (item.manufacturer_id, item.robot_id)
@@ -746,6 +758,12 @@ def validate_retarget_config(
     record: RobotVariant, config: dict[str, Any]
 ) -> dict[str, Any]:
     identity = f"{record.manufacturer_id}/{record.robot_id}/{record.variant_id}"
+    # A record may have come from a model-only catalog. Never let that defer
+    # declared asset validation when it is subsequently used for retargeting.
+    _validate_retarget_assets(
+        record.variant.get("retarget_assets"),
+        robot_directory=record.robot_directory, identity=identity,
+    )
     robot = config.get("robot")
     if not isinstance(robot, dict):
         raise RobotRegistryError(f"Config robot identity is missing: {identity}")

@@ -30,6 +30,7 @@ def _registered_variant(
     *,
     manufacturer: str | None = None,
     robot_id: str | None = None,
+    validate_meva: bool = True,
 ) -> RobotVariant:
     try:
         return resolve_variant(
@@ -37,6 +38,7 @@ def _registered_variant(
             manufacturer_id=manufacturer,
             robot_id=robot_id,
             root=repo_root(),
+            validate_meva=validate_meva,
         )
     except RobotRegistryError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -148,7 +150,7 @@ def _manifest_robot_foot_to_ground_offset(config: dict[str, Any]) -> float | Non
 @router.get("/robots")
 def get_robot_catalog():
     try:
-        return public_catalog(repo_root())
+        return public_catalog(repo_root(), validate_meva=False)
     except RobotRegistryError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -167,6 +169,7 @@ def launch_registered_robot_viewer(
 ):
     record = _registered_variant(
         robot_variant, manufacturer=manufacturer, robot_id=robot_id,
+        validate_meva=False,
     )
     from server.api.retarget_artifact_api import (
         MAIN_ID_RE, RUN_RE, resolve_main_result_dir, resolve_post_result_dir, robot_dir,
@@ -238,6 +241,7 @@ def get_browser_robot_viewer_config(
     """Describe one registered MJCF and its transitive browser-loadable assets."""
     record = _registered_variant(
         robot_variant, manufacturer=manufacturer, robot_id=robot_id,
+        validate_meva=False,
     )
     motion_query = None
     if any(value is not None for value in (capsule_id, run_id)):
@@ -290,6 +294,7 @@ def get_browser_robot_viewer_asset(
 ):
     record = _registered_variant(
         robot_variant, manufacturer=manufacturer, robot_id=robot_id,
+        validate_meva=False,
     )
     from server.robot_browser_viewer import (
         RobotBrowserViewerError, resolve_browser_asset,

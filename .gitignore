@@ -26,3 +26,15 @@ README_RETARGET_WEB.txt
 SPATIAL_DIRECTION_IMPLEMENTATION.md
 VIEWER_IMPLEMENTATION.md
 workspace/
+
+# Local manufacturer downloads and generated robot import data
+/G1/
+/K1/
+/prototypes/robot-registration/generated/
+/docs/robot_integration/G1_download_receipt_*.json
+/docs/robot_integration/PYTHON_MODEL_VERIFICATION_RESULTS.json
+/docs/robot_integration/upstream_comparison_*/g1_ros/
+/docs/robot_integration/upstream_comparison_*/g1_mujoco/
+/docs/robot_integration/upstream_comparison_*/k1/
+/docs/robot_integration/upstream_comparison_*/k1_history/
+/docs/robot_integration/upstream_comparison_*/*.json

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot Management | MEVA Cloud</title>
+<link rel="stylesheet" href="robot-modal.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#17324d;font:15px/1.6 "Segoe UI",Meiryo,sans-serif}main{max-width:1440px;margin:12vh auto;padding:3vw}
+button,select{font:inherit;font-weight:700;background:white;color:#17324d;border:1px solid #bfd1e2;padding:10px 16px;border-radius:10px;cursor:pointer}button:hover{border-color:#295f92;background:#eff6fc}button.primary{background:#2e6092;color:white}button.primary:hover{background:#214c76}
+section,.panel{background:white;border:1px solid #d5e0ea;border-radius:14px;overflow:hidden}
+.row,header,footer{display:flex;align-items:center;gap:16px;padding:18px 22px;flex-wrap:wrap}.row+.row,footer{border-top:1px solid #d5e0ea}
+.row b{min-width:185px}.row span,small,p{color:#607891}span,small{font-size:14px}button:last-child,select{margin-left:auto}
+dialog.robot-management-dialog{height:auto;width:min(830px,94vw);overflow:auto}header{border-bottom:1px solid #d5e0ea}h2,h3,p{margin:0}h2{font-size:19px}h3{font-size:21px;margin-bottom:6px}header button:last-child{margin:0}article{padding:26px}p{margin-bottom:20px}.panel .row{padding:15px 18px}.panel .row span{margin-left:auto}.ok{color:#226958}footer{background:#f8fafc}footer small{margin-right:auto}footer button:last-child{margin:0}nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}nav button{font-size:13px}nav button:last-child{margin:0}
+@media(max-width:560px){article,header,footer{padding:14px}.row,header,footer{gap:8px}.row b{min-width:0}footer small{width:100%}button,select{font-size:13px;padding:9px}}
+</style>
+<main><h2>Retargeting</h2><section><div class="row"><b>Data Management</b><span>Primary / Main</span></div>
+<div class="row"><b>Robot Management</b><span id="description"></span><button onclick="go('list')">ROBOT LIST</button></div></section>
+<nav id="links"></nav></main>
+<dialog class="robot-management-dialog" aria-labelledby="title"><header><h2 id="title">Robot Management</h2><select aria-label="Language"><option value="ja">日本語</option><option value="en">English</option></select><button aria-label="Close" onclick="go('home')">×</button></header><article></article><footer></footer></dialog>
+<script>
+const modal=document.querySelector('dialog'),lang=document.querySelector('select');
+try{lang.value=localStorage.getItem('mevaCloud.language')==='en'?'en':'ja'}catch{}
+let installed=false;
+const t=(ja,en)=>lang.value==='ja'?ja:en;
+const btn=(key,label,primary=false)=>'<button class="'+(primary?'primary':'')+'" onclick="go(\''+key+'\')">'+label+'</button>';
+function go(key){location.hash=key;render()}
+function render(){
+ const key=location.hash.slice(1)||'list';
+ const row=(a,b)=>'<div class="row"><b>'+a+'</b><span>'+b+'</span></div>';
+ const personal=t('個人','Personal'),name='Unitree G1 · 29 DoF (Test)';
+ const list=t('一覧へ戻る','Back to list'),close=t('閉じる','Close');
+ description.textContent=t('ロボットの追加・設定・管理','Install and manage robots');
+ links.innerHTML=btn('list',t('① 開始画面','① Start'))+btn('done',t('② 完了画面','② Completion'));
+ if(key==='home'){modal.close();return}
+ let title='',note='',rows='',actions='';
+ if(key==='done'){
+  installed=true;
+  title='<span class="ok" style="font-size:inherit">✓ '+t('インストールが完了しました','Installation complete')+'</span>';
+  note=t('Retargetのターゲットロボットとして選択できます。','You can now select this robot in Retargeting.');
+  rows=row(t('ロボット名','Robot'),name)+row(t('登録先','Location'),personal)+row(t('動作確認','Motion review'),t('阿波踊り · 確認済み','Awa Odori · Reviewed'));
+  actions=btn('list',list)+btn('home',t('Retargetに戻る','Return to Retargeting'),true);
+ }else if(key==='review'){
+  title=t('阿波踊りで動きを確認','Review Awa Odori motion');
+  note=t('この試作ではファイル選択・検証・MEVA設定・再生を省略しています。実際はここで手足の左右や関節の曲がり方を確認します。','This demo skips import, validation, MEVA setup and playback. Here you would check limb direction and joint movement.');
+  rows=row(t('登録予定','Robot'),name)+row(t('テスト動作','Test motion'),t('阿波踊り · Primary','Awa Odori · Primary'));
+  actions=btn('list',t('キャンセル','Cancel'))+btn('done',t('動きを確認して登録','Confirm and install'),true);
+ }else{
+  title=t('ロボット一覧','Robots');
+  note=t('新しいロボットは個人用として登録されます。','New robots are installed in your personal library.');
+  rows=row('Unitree G1 · 29 DoF',t('標準','Standard'))+row('Booster K1 · 22 DoF',t('標準','Standard'))+(installed?row(name,personal):'');
+  actions=btn('home',close)+btn('review',t('＋ ロボットをインストール','＋ Install robot'),true);
+ }
+ modal.querySelector('article').innerHTML='<h3>'+title+'</h3><p>'+note+'</p><div class="panel">'+rows+'</div>';
+ modal.querySelector('footer').innerHTML='<small>'+t('画面試作 · 実際には保存されません','Preview · No changes are saved')+'</small>'+actions;
+ if(!modal.open)modal.showModal();
+}
+modal.oncancel=e=>{e.preventDefault();go('home')};
+lang.onchange=render;window.onhashchange=render;render();
+</script></html>

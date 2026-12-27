@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robots | MEVA Cloud — 試作</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../../app/assets/css/app-header.css"><link rel="stylesheet" href="../../app/assets/css/buttons.css"><link rel="stylesheet" href="meva-layout.css"><link rel="stylesheet" href="robot-modal.css"></head>
+<body>
+<header class="app-header"><a class="brand" href="#"><img class="brand-mark" src="../../app/assets/images/meva-mark.png" alt=""><span>MEVA Cloud</span><span class="product-context">Robots</span></a><div class="header-right"><nav class="app-navigation" aria-label="試作ナビゲーション"><button id="home" class="app-nav-item" aria-label="ロボット一覧" title="ロボット一覧" aria-current="page"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></button></nav><span class="user-menu-trigger" aria-label="デモユーザー">DE</span></div></header>
+<div class="prototype-strip"><a href="retarget.html">← リターゲット画面へ戻る</a><span>画面試作 · ダミーデータ（実環境への保存なし）</span><button id="reset">デモをリセット</button></div><div class="shell"><main id="app"></main></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="modal"><form method="dialog"><h2>この操作を続けますか？</h2><p id="modal-text"></p><div class="actions"><button value="cancel">キャンセル</button><button class="primary" value="confirm">続ける</button></div></form></dialog>
+<link rel="stylesheet" href="import-workflow.css"><script src="app.js"></script><script src="import-workflow.js"></script><script src="translations.js"></script><script src="prototype-i18n.js"></script>
+<script src="modal-embedded.js"></script><script src="real-model-preview.js"></script></body></html>

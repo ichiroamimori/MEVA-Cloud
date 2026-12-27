@@ -351,6 +351,11 @@ def robot_model_metadata(repo_root: Path, config: dict[str, Any]) -> dict[str, A
     runtime = load_robot_runtime_definition_for_config(
         repo_root, config, validate_config=False
     )
+    return robot_model_metadata_from_runtime(runtime, config)
+
+
+def robot_model_metadata_from_runtime(runtime, config: dict[str, Any]) -> dict[str, Any]:
+    """Describe an explicitly loaded model, including unpublished candidates."""
     xml_path = runtime.model_path
     model = runtime.model
     joints = joint_descriptors(model)

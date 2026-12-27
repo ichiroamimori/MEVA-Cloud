@@ -94,6 +94,17 @@ def browser_viewer_asset_paths(record: RobotVariant) -> tuple[str, ...]:
 
 
 def browser_viewer_config(record: RobotVariant, *, motion_query: dict[str, str] | None = None) -> dict:
+    # Keep model/geometry errors visible without requiring MEVA assets or roles.
+    from server.retarget.robot_runtime_definition import (
+        RobotRuntimeDefinitionError, load_robot_runtime_definition,
+    )
+    try:
+        load_robot_runtime_definition(
+            record.repository_root_path,
+            record.runtime_robot(record.repository_root_path), validate_meva=False,
+        )
+    except RobotRuntimeDefinitionError as exc:
+        raise RobotBrowserViewerError(str(exc)) from exc
     paths = browser_viewer_asset_paths(record)
     identity = {
         "manufacturer": record.manufacturer_id,

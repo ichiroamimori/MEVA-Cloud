@@ -67,7 +67,7 @@ class RobotRuntimeDefinition:
     output_joint_names: tuple[str, ...]
     root_body: str
     floating_base: bool
-    pelvis_reference: BodyPointDefinition
+    pelvis_reference: BodyPointDefinition | None
     orientations: dict[str, BodyOrientationDefinition]
     foot_contacts: dict[str, Any] | None
     retargeting: dict[str, Any]
@@ -80,6 +80,10 @@ class RobotRuntimeDefinition:
         return self.orientations[body_name]
 
     def validate_config(self, config: dict[str, Any]) -> None:
+        if self.pelvis_reference is None:
+            raise RobotRuntimeDefinitionError(
+                "Model-only runtime cannot validate MEVA Config; load a retarget runtime"
+            )
         mappings = config.get("mappings")
         if not isinstance(mappings, list):
             raise RobotRuntimeDefinitionError(
@@ -428,9 +432,14 @@ def _pelvis_reference_definition(
 
 
 def load_robot_runtime_definition(
-    repository_root: Path, robot: dict[str, Any]
+    repository_root: Path, robot: dict[str, Any], *, validate_meva: bool = True,
 ) -> RobotRuntimeDefinition:
-    """Compile a runtime Robot config and validate its manifest semantics."""
+    """Compile and validate Robot geometry, optionally resolving MEVA roles.
+
+    Model-only mode still validates axes, foot geometry and output joints; it
+    leaves pelvis_reference unset rather than inventing a MEVA correspondence.
+    Retargeting callers keep the strict default.
+    """
     identity = "/".join(
         str(robot.get(key) or "unknown") for key in ("manufacturer", "model", "variant")
     )
@@ -492,7 +501,7 @@ def load_robot_runtime_definition(
         set(body_names),
         root_body=root_body,
         identity=identity,
-    )
+    ) if validate_meva else None
 
     raw_output_order = robot.get("output_joint_order", "model_hinge_order")
     if raw_output_order == "model_hinge_order":

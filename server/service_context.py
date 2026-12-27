@@ -6,7 +6,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, field_validator
 
 
-APP_VERSION = "0.0.1"
+APP_VERSION = "0.0.2-a1"
 IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
